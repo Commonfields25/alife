@@ -84,8 +84,8 @@ class View:
     def resize(self, w, h, web):
         self.web = web
         self.W, self.H = (min(max(w, 160), 768), min(max(h, 90), 432)) if web else (min(max(w, 40), 400), 2 * min(max(h, 10), 120))
-        if web and self.view_w == min(VIEW_DEFAULT * 1.35, C.WW):     # première taille : 2,2 pixels par unité de monde
-            self.view_w = min(self.W / 2.6, C.WW)
+        if web and self.view_w == min(VIEW_DEFAULT * 1.35, C.WW):     # première taille : 5,8 pixels par unité de monde, soit une
+            self.view_w = min(self.W / 5.8, C.WW)                     # trentaine de créatures à l'écran (à 2,6 : ~150, illisible)
 
     def zoom(self, factor):
         self.view_w = min(max(self.view_w * factor, VIEW_MIN), C.WW)
