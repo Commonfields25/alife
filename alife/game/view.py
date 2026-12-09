@@ -18,9 +18,7 @@ DIGITS = {1: ("010", "110", "010", "010", "111"), 2: ("111", "001", "111", "100"
 # Icônes d'état au-dessus de la créature incarnée : danger (!), prête à s'accoupler (éclair), froid (goutte)
 ICONS = {"danger": (("010", "010", "010", "000", "010"), (255, 80, 80)),
          "ready": (("001", "010", "111", "010", "100"), (255, 230, 60)),
-         "cold": (("010", "010", "111", "111", "010"), (120, 190, 255)),
-         "hungry": (("010", "111", "111", "111", "010"), (255, 150, 60)),      # au-dessus de sa lignée : faim, froid, peur
-         "fear": (("101", "101", "101", "000", "101"), (255, 236, 190))}
+         "cold": (("010", "010", "111", "111", "010"), (120, 190, 255))}
 
 
 def _fit(segments, cols):
@@ -982,7 +980,7 @@ class View:
         w, cols, ph = self.world, self.W, self.H
         m = vis & (w.egg == 0) & (px >= 0) & (px < cols - 1) & (py >= 0) & (py < ph - 1)
         pidx = (py * cols + px)[m]
-        cls = w.cls()[m]
+        cls = w.cls()[m] % 3                                        # trois types à l'écran : l'omnivore (3) se dessine en lapin
         wt = self.art.dot_weight[cls]
         acc, cnt = torch.zeros_like(img), torch.zeros(len(img), device=img.device)
         for off in ((0, 1, cols, cols + 1) if cols >= 320 else (0,)):         # points de 2x2 pixels sur les grandes images
@@ -1045,7 +1043,7 @@ class View:
         is_egg = w.egg > 0
         eff = w.size * torch.where(w.age < 150, 0.7, 1.0) * (1 + 0.12 * (w.fur > 0.8))   # jeunes plus petits, poils gonflés
         size_cls = (eff > 0.9).long() + (eff > 1.1).long()
-        cls = w.cls()
+        cls = w.cls() % 3                                           # idem : pas de quatrième silhouette
         flying = w.z > 0
         in_water = (w.biome[w._cell(w.pos)] == LAC) & ~flying
         # Yeux luisants : prédateurs (renards, dinosaures), la nuit partout, sinon dans le blizzard seulement
@@ -1100,28 +1098,6 @@ class View:
                 x, y = px[own] + dx, py[own] - 12 * k
                 ok = (x >= 0) & (x < cols) & (y >= 0) & (y < ph)
                 img[(y * cols + x)[ok]] = colors[ok]
-        # États de sa lignée au-dessus des têtes (la créature incarnée a déjà les siens) : peur > froid > faim
-        mine = vis & ~is_egg & (w.owner == self.lid) if self.lid > 0 else torch.zeros_like(vis)
-        if self.possess and self.follow >= 0:
-            mine[self.follow] = False
-        for j, *_ in self.mate_marks():                             # le numéro du partenaire occupe déjà la place
-            mine[j] = False
-        if bool(mine.any()):
-            storm = w.torus_dist(w.pos[:, 0], w.pos[:, 1], w.storm[0], w.storm[1]) < w.storm[2] if w.storm is not None \
-                else torch.zeros_like(mine)
-            fear = mine & (w.flee_until > w.step_count)
-            cold = mine & ~fear & (storm | ((w.clim[w._cell(w.pos)] == 1) & (w.fur < 0.5)))
-            hungry = mine & ~fear & ~cold & (w.energy < HUNGRY_E)
-            head = py - 14 * k - (w.z * 10 * k).round().long()
-            for key, m in (("fear", fear), ("cold", cold), ("hungry", hungry)):
-                sel = m.nonzero().squeeze(1)
-                if not sel.numel():
-                    continue
-                rows, rgb = ICONS[key]
-                pat = torch.tensor([[b == "1" for b in r] for r in rows], device=d).repeat_interleave(k, 0).repeat_interleave(k, 1)
-                t = pat[None].expand(sel.numel(), -1, -1)
-                idx, ok = cells(t, px[sel] + 4 * k, head[sel])
-                img[idx[ok & t]] = torch.tensor(rgb, device=d).float()
         return px, py, eyes
 
     def _draw_gore(self, img, x0, y0, sx, k):
@@ -1250,7 +1226,7 @@ class View:
         for i in (0, 1):                                            # caméra lissée vers sa cible
             self.cam[i] += (self.cam_target[i] - self.cam[i]) * 0.3
         sx = cols / self.view_w                                     # pixels par unité de monde
-        sprites = sx >= SPRITE_PX
+        sprites = sx >= (SPRITE_WEB if self.web else SPRITE_PX)     # web : pas de sprites minuscules entassés, des points
         lod = 1 if sx < 2.2 else 2 if sx < 4.4 else 4
         cx, cy = self.cam
         x0, y0 = round(cx * sx) - cols // 2, round(cy * sx) - ph // 2
@@ -1383,6 +1359,10 @@ class View:
                 img = ring(qg[0], qg[1], QUEST_RADIUS * (0.9 + 0.1 * math.sin(t * 0.15)), QUEST_RGB, 0.6, 1.2)   # balise qui pulse
             if w.last_x is not None:                                # renards en chasse : cercle rouge dès qu'ils sentent une proie
                 hunt = (w.cls() == 1) & w.alive & (w.egg == 0) & (w.last_x[:, 3:6].max(1).values > 0.3)
+                if self.possess and self.follow >= 0:               # seulement ceux qui menacent la créature incarnée
+                    hunt &= w.near(float(w.pos[self.follow, 0]), float(w.pos[self.follow, 1]), HUNT_RING)
+                else:
+                    hunt &= False
                 vis_hunt = hunt & (px > -8 * lod) & (px < cols + 8 * lod) & (py > -8 * lod) & (py < ph + 12 * lod)
                 sel = vis_hunt.nonzero().squeeze(1)
                 if sel.numel():
@@ -1442,8 +1422,7 @@ class View:
             seg.append((" " + "  ".join(felt) + " ", "255;120;120"))
         if (self.mating or self.mate_target is not None) and self.partie is None:
             seg.append((" " + self.mate_text() + " ", "255;200;230"))
-        for k, (name, rgb) in enumerate((("Lapins", "150;200;255"), ("Renards", "255;150;80"), ("Dinos", "200;120;255"),
-                                         ("Sangliers", "200;150;80"))):
+        for k, (name, rgb) in enumerate((("Lapins", "150;200;255"), ("Renards", "255;150;80"), ("Dinos", "200;120;255"))):
             vals = [h[k] for h in w.history] or [0]
             top = max(max(vals), 1)
             seg.append((" %s " % name, "150;150;150"))

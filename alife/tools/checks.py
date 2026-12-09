@@ -582,7 +582,8 @@ def selftest(args, device):
         a0 = float(w.ang[m])
         w.step()
         turned = abs((float(w.ang[m]) - a0 + math.pi) % math.tau - math.pi)
-        assert not bool(w.alive[m]) or turned > 0.5 * MAX_TURN, turned      # elle vire au maximum vers la fuite
+        # elle vire au maximum vers la fuite (sauf si la créature incarnée vient de mourir : le joueur a repris m, qui lui obéit)
+        assert not bool(w.alive[m]) or m in w.controls or turned > 0.5 * MAX_TURN, turned
         for _ in range(CRY_STEPS):
             w.step()
         assert int(w.flee_until[m]) <= w.step_count             # fuite finie : son cerveau reprend la main

@@ -8,7 +8,8 @@ const KEYS = {f: 'FOOD', m: 'METEOR', p: 'PREDATOR', d: 'DINO', '1': 'RAIN', '2'
 const GLOBAL = {' ': 'PAUSE', '+': 'FASTER', '-': 'SLOWER', t: 'WARP', s: 'SAVE', l: 'LOAD', r: 'RESET', n: 'SCENARIO', o: 'NEXTMAP', v: 'TIMELAPSE',
                 i: 'POSSESS', b: 'SPONSOR', c: 'MAP', Tab: 'SWITCH', e: 'GATHER', g: 'STASH', h: 'EAT', u: 'MATE', k: 'PARTIE', x: 'TUTO SKIP',
                 '5': 'CRAFT lance', '6': 'CRAFT manteau', '7': 'CRAFT gourde', '8': 'CRAFT sac', '9': 'CRAFT baume', a: 'FLY', y: 'HEAL'};
-const CLS = ['Lapins', 'Renards', 'Dinos', 'Sangliers'], CLSRGB = ['#96c8ff', '#ff9650', '#c878ff', '#c89650'];
+const CLS = ['Lapins', 'Renards', 'Dinos'], CLSRGB = ['#96c8ff', '#ff9650', '#c878ff'];
+const pops = c => [c[0] + c[3], c[1], c[2]];        // trois types affichés : les omnivores comptent avec les lapins
 const INPUTS = ['Manger', '', '', 'Herbiv.', '', '', 'Carniv.', '', '', 'Dinos', '', '', 'Eau', '', '', 'Én.', 'Sf', 'Alt', 'Br', '1'];
 let ws, hdr = null, img = null, mouse = null, drag = null, held = {};
 let lastStep = 0, lastDeath = '', lastHover = 0;
@@ -100,7 +101,7 @@ function draw(rgb) {
 function panels() {
   const t = hdr.t;
   document.body.classList.toggle('is-char', !!hdr.possess);
-  $('top').textContent = `Gén. ${t.gen} · ${CLS.map((c, i) => c + ' ' + t.counts[i]).join(' · ')} · ${t.eggs} œufs · ${t.when} · ${hdr.where}` +
+  $('top').textContent = `Gén. ${t.gen} · ${CLS.map((c, i) => c + ' ' + pops(t.counts)[i]).join(' · ')} · ${t.eggs} œufs · ${t.when} · ${hdr.where}` +
     ` · ${hdr.map ? hdr.map.name + ' · ' : ''}${hdr.scenario} · ${t.sps} pas/s${t.gpu ? ' · ' + t.gpu : ''}`;
   hover(); mapCard(hdr.map); mode(); phud(); guide(); others(); character(); floats(); marks(); tooltip(); death(); hud();
 }
@@ -120,7 +121,7 @@ function mapCard(m) {
 function marks() {
   document.querySelectorAll('#floats .mark').forEach(el => el.remove());
   const sx = hdr.w / hdr.vw, lod = sx < 2.2 ? 1 : sx < 4.4 ? 2 : 4;      // même niveau de détail que le serveur
-  if (sx < 1) return;                                                       // vue d'ensemble : pas de sprites, pas d'étiquettes
+  if (sx < 2.2) return;                                                     // vue d'ensemble : pas de sprites, pas d'étiquettes
   for (const m of hdr.marks || []) {
     const [x, y] = toScreen(m.x, m.y), el = document.createElement('div');
     el.className = 'mark'; el.textContent = m.t; el.style.color = `rgb(${m.c})`;
@@ -134,7 +135,7 @@ const key = (k, label) => `<span class="k">${k}</span> ${label}`;
 function hud() {
   if (document.body.classList.contains('panels')) return;
   const t = hdr.t, name = hdr.follow ? esc(hdr.follow.split('  ')[0].replace(/ \(.*\)$/, '')) : '';
-  const pop = CLS.map((c, i) => c + ' ' + t.counts[i]).join(' · ');
+  const pop = CLS.map((c, i) => c + ' ' + pops(t.counts)[i]).join(' · ');
   let l1, l2;
   if (hdr.partie) {                         // en partie : une seule ligne courte, le dernier message ; le reste est dans le HUD
     const felt = (hdr.sensors || []).length ? '<span class="low">' + esc(hdr.sensors.join('  ')) + '</span>   ' : '';
@@ -349,9 +350,10 @@ function death() {
 function history() {
   const c = $('hist'), g = c.getContext('2d'), H = hdr.hist; g.clearRect(0, 0, c.width, c.height);
   if (!H.length) return;
-  for (let k = 0; k < 4; k++) {
-    const top = Math.max(1, ...H.map(r => r[k])); g.strokeStyle = CLSRGB[k]; g.lineWidth = 1.5; g.beginPath();
-    H.forEach((r, i) => { const x = 2 + i * (c.width - 4) / Math.max(1, H.length - 1), y = c.height - 3 - r[k] / top * (c.height - 8);
+  const H3 = H.map(pops);
+  for (let k = 0; k < 3; k++) {
+    const top = Math.max(1, ...H3.map(r => r[k])); g.strokeStyle = CLSRGB[k]; g.lineWidth = 1.5; g.beginPath();
+    H3.forEach((r, i) => { const x = 2 + i * (c.width - 4) / Math.max(1, H.length - 1), y = c.height - 3 - r[k] / top * (c.height - 8);
       i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke();
   }
 }
