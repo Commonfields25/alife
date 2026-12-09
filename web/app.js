@@ -37,6 +37,7 @@ Tu arrives incarné dans un membre de ta lignée (8 lapins). Gros boutons en bas
 Souris : clic au sol = y aller (l'herbe se broute toute seule) · clic sur une créature compatible = s'accoupler à l'arrivée,
   sur une autre = la poursuivre (l'infobulle dit ce que fera le clic) · clic droit = annuler, rien d'autre · Tab = membre suivant
   glisser = regarder autour (la vue revient sur ta créature au relâcher) · molette = zoom · X masque le guide.
+Sans clic ni touche pendant 5 s, ta créature se débrouille seule (elle broute et fuit) ; un clic te rend la main.
 À ta mort, tu continues aussitôt dans le membre de ta lignée le plus proche. Récolter est toujours là ; la fabrication apparaît au camp.
 
 Deux modes : en DIEU, tu observes et lances des pouvoirs ; en PERSONNAGE, tu incarnes une créature.
@@ -48,7 +49,7 @@ Dieu : clic sur un membre de ta lignée = l'incarner · clic sur une autre créa
   ou F M P D 1 2 3 4 = pouvoir directement sous la souris (ils coûtent du mana) · Échap lâcher
 Personnage : clic sur la carte = y aller (repère au sol) · flèches = aller vers le nord, le sud, l'est, l'ouest
   Espace = cri d'alerte : les membres de ta lignée proches fuient dans ta direction (recharge 5 s)
-  Renard entouré de rouge = il a flairé une proie. Deux exceptions aux règles : ta créature vire 50 % plus vite qu'une sauvage (pour qu'elle réponde à la souris) ; en partie, à l'annonce d'une crise, les membres de ta lignée se replient vers ton camp pendant les 10 s de préavis.
+  Renard entouré de rouge = il a flairé une proie. Trois exceptions aux règles : ta créature vire 50 % plus vite qu'une sauvage (pour qu'elle réponde à la souris) ; une morsure lui retire au plus 40 % de ses PV, puis elle a 3 s de répit pour fuir (une sauvage peut mourir d'un coup) ; en partie, à l'annonce d'une crise, les membres de ta lignée se replient vers ton camp pendant les 10 s de préavis.
   U choisir un partenaire, puis clic dessus (ou 1 2 3) : ta créature le rejoint et s'accouple à l'arrivée
   Les pouvoirs se lancent en dieu ; seule la Manne se lance aussi incarné, à tes pieds. Ta lignée a un halo à ta couleur.
   E récolter · G établir le camp, puis y déposer le sac

@@ -58,6 +58,7 @@ class View:
         self.cry_ready, self.cry_wave = 0.0, None   # cri d'alerte : fin de la recharge ; (x, y, pas) de la dernière onde
         self.hungry = False                         # alerte de faim déjà donnée pour ce passage sous HUNGRY_E
         self.goldwave = None            # cap de trait franchi : (pas de départ) de l'onde dorée sur le troupeau
+        self.last_input = 0.0           # dernier clic ou touche : au-delà de IDLE_SECONDS, le cerveau de la créature reprend la main
         self.cam_off = [0.0, 0.0]       # incarné : décalage de la vue pendant un glisser (RECENTER le remet à zéro)
         self.goto = None                # clic sur la carte, incarné : {"x", "y"} ou {"id", "age"} (rejoindre un partenaire)
         self.born, self.spawned = time.monotonic(), False   # survie libre : arrivée incarné dans sa lignée (spawn)
@@ -94,6 +95,7 @@ class View:
             self.world.controls.pop(self.follow, None)       # un simple suivi ne touche pas aux commandes d'un autre joueur
             self.world.lift.pop(self.follow, None)
             self.world.gear[self.follow] = 0.0
+            self.world.played[self.follow] = False
             if bool(self.world.alive[self.follow]):
                 self._log("fin_incarnation", vie_s=self._incarn_seconds())
         self.follow, self.possess, self.mating, self.mate_target, self.goto = -1, False, None, None, None
@@ -290,6 +292,8 @@ class View:
     def command(self, cmd, args):
         """Commandes propres à ce joueur ; renvoie un message, ou None si la commande n'est pas pour lui."""
         w = self.world
+        if cmd != "HOVER":                                          # le survol part tout seul : ce n'est pas une action
+            self.last_input = time.monotonic()
         if self.mating and cmd in ("RAIN", "DROUGHT", "FIRE"):         # choix ouvert : 1, 2, 3 choisissent le partenaire
             return self._mate_choose(("RAIN", "DROUGHT", "FIRE").index(cmd))
         if cmd == "CHOOSE" and len(args) == 1 and self.mating:
@@ -334,6 +338,7 @@ class View:
             w.controls.pop(self.follow, None)
             w.lift.pop(self.follow, None)
             w.gear[self.follow] = 0.0
+            w.played[self.follow] = False
             self.mating = self.mate_target = self.goto = None
             self._log("fin_incarnation", vie_s=self._incarn_seconds())
             return "INCARNATION terminée : son cerveau reprend la main"
@@ -460,6 +465,8 @@ class View:
         """Prend la main sur la créature suivie : contrôle, équipement, et sa descendance compte pour le joueur."""
         w = self.world
         w.controls[self.follow] = [0.0, 0.0, 0]
+        w.played[self.follow] = True
+        self.last_input = time.monotonic()
         w.owner[self.follow] = self.lid
         self.follow_age = int(w.age[self.follow])
         self.incarn_step = w.step_count
@@ -606,7 +613,7 @@ class View:
         w = self.world
         return w.storm is not None and float(w.torus_dist(w.pos[i, 0], w.pos[i, 1], w.storm[0], w.storm[1])) < w.storm[2]
 
-    def _hunter(self, i, reach=12.0):
+    def _hunter(self, i, reach=DANGER_REACH):
         """Le prédateur le plus proche de i (renard ou dinosaure ; un renard ne craint que les dinosaures) : (j, distance, dx, dy)."""
         w = self.world
         x, y = float(w.pos[i, 0]), float(w.pos[i, 1])
@@ -871,6 +878,12 @@ class View:
         if self.web and self.partie is None and not self.spawned and now - self.born > 1.5:   # pseudo reçu (ou pas) : on arrive
             self.spawn()
         self._walk()
+        # Pilote automatique : incarné, immobile et sans action depuis IDLE_SECONDS, son cerveau reprend la main (elle broute
+        # et fuit comme les autres) ; le premier clic ou la première flèche la rend au joueur (steer)
+        c = self.world.controls.get(self.follow) if self.possess and self.partie is None else None
+        if c is not None and self.goto is None and not (c[1] > 0 and c[2] > 0) and now - self.last_input > IDLE_SECONDS:
+            del self.world.controls[self.follow]
+            self.message = "PILOTE AUTOMATIQUE : ta créature se débrouille seule ; clique sur la carte pour reprendre la main"
         hungry = self.hunger_alert()
         if hungry and not self.hungry:                              # une fois par passage sous le seuil
             self.message = hungry

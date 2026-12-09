@@ -60,7 +60,8 @@ Les dépendances descendent : `net` → `game` → `sim`, `art`, `config`. `sim`
   puis clic) **et** au clavier. Pixels nets : agrandissement entier, pas de lissage.
 - **Direction artistique :** sombre, organique, désaturée (façon Rain World / Noita) ; les effets (lumières, particules)
   se calculent au rendu, en opérations sur toute l'image, jamais par créature en Python.
-- **Exceptions de jeu annoncées (les deux seules) :** la créature incarnée vire 50 % plus vite (`PLAYER_TURN`) ; en partie,
+- **Exceptions de jeu annoncées (les trois seules) :** la créature incarnée vire 50 % plus vite (`PLAYER_TURN`) ; une morsure
+  lui retire au plus 40 % de ses PV, puis 3 s de répit (`PLAYER_BITE`, `PLAYER_GRACE`) ; en partie,
   à l'annonce d'une crise, la lignée du joueur se replie vers son camp pendant le préavis (`Partie._fall_back`). Écrites dans l'aide.
 - Toute nouveauté non triviale ajoute sa vérification dans `alife/tools/checks.py`.
 

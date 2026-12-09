@@ -68,7 +68,7 @@ def quest_checks(server, pv, p, w, lid):
     assert p.crafted, v.message
     p.tick()
     assert p.act == 1 and p.goal() == wp and "Acte 2/4" in p.info()["title"] and "Point de passage à" in p.info()["text"], p.info()
-    hunters = w.near(float(w.pos[i, 0]), float(w.pos[i, 1]), 13.0) & ((w.cls() == 1) | w.dino)
+    hunters = w.near(float(w.pos[i, 0]), float(w.pos[i, 1]), DANGER_REACH + 1) & ((w.cls() == 1) | w.dino)
     w.alive &= ~hunters                                         # sans danger ni partenaire visé : la boussole est dorée
     v.mate_target = None
     thr = float(w._lerp(w.k_repro)[i])
@@ -116,6 +116,16 @@ def survie_checks(server, w):
     server._command(sv, "NAME Survivant")                       # le pseudo arrive : troupeau adopté, créature incarnée
     v, lid = sv.view, sv.view.lid
     assert v.possess and int(w.owner[v.follow]) == lid and w.lineage(lid)[0] == START_HERD, (v.message, w.lineage(lid)[0])
+    # Pilote automatique : sans action depuis IDLE_SECONDS, son cerveau reprend la main ; un clic la rend au joueur
+    i = v.follow
+    assert i in w.controls and bool(w.played[i])
+    v.last_input = time.monotonic() - IDLE_SECONDS - 1
+    v.tick()
+    assert i not in w.controls and bool(w.played[i]) and "PILOTE AUTOMATIQUE" in v.message, v.message
+    server._command(sv, "CLICK %.2f %.2f" % ((float(w.pos[i, 0]) + 30.0) % C.WW, float(w.pos[i, 1])))
+    v.tick()
+    assert not bool(w.alive[i]) or i in w.controls, v.goto
+    server._command(sv, "CANCEL")
     # Clic sur un membre compatible de sa lignée : partenaire visé ; sur une créature d'une autre classe : poursuite
     i = v.follow
     j = next(k for k in (w.alive & (w.owner == lid)).nonzero().squeeze(1).tolist() if k != i)
@@ -267,7 +277,7 @@ def partie_checks(server, w):
         assert cue["icon"] == "danger" and cue["arrow"][0] > 2 and abs(cue["arrow"][1]) < 1 and cue["arrow"][2] == (255, 80, 80), cue
         pv.view.image()
         w.alive[fox] = False
-        hunters = w.near(float(w.pos[i, 0]), float(w.pos[i, 1]), 13.0) & ((w.cls() == 1) | w.dino)
+        hunters = w.near(float(w.pos[i, 0]), float(w.pos[i, 1]), DANGER_REACH + 1) & ((w.cls() == 1) | w.dino)
         hunters[i] = False
         w.alive &= ~hunters                                     # pas d'autre prédateur réel dans les parages
         w.energy[i] = 20.0                                     # affamée, sans danger ni cible : flèche verte vers l'herbe
@@ -420,6 +430,7 @@ def selftest(args, device):
     # Personnage : récolte sur une carcasse, camp, stock, fabrication, repas
     server._command(web, "POSSESS")
     i, p = web.view.follow, web.view.profile
+    w.wing[i], w.z[i] = 0.0, 0.0                                # au sol (voir plus haut : le vol coûte moins, elle décolle plus)
     w.meat[w._cell(w.pos[i:i + 1])] = 50.0
     for _ in range(4):
         server._command(web, "GATHER")
@@ -464,7 +475,8 @@ def selftest(args, device):
     assert not bool(w.alive[i]) or w.lift.get(i) == -1.0
     for _ in range(12):
         w.step()
-    assert not bool(w.alive[i]) or float(w.z[i]) == 0.0, float(w.z[i])
+    over_mount = int(w.biome[w._cell(w.pos[i:i + 1])]) == MONTAGNE     # au-dessus d'une montagne, on ne se pose pas (MOUNT_FLOOR)
+    assert not bool(w.alive[i]) or over_mount or float(w.z[i]) == 0.0, float(w.z[i])
     server.save_profiles()
     assert Profile(json.load(open(PLAYERS_FILE, encoding="utf-8"))[web.view.name]).items["gourde"] == 2
     assert Profile({"items": {"sac": 99}, "carry": "x", "camp": [1, "a"]}).items["sac"] == ITEM_MAX     # fichier abîmé : toléré
@@ -734,6 +746,29 @@ def gore_checks(w, v):
     w.event("METEOR", x, y)
     assert int(w.gore_kind[cell(int(group[0]))]) == DEATH_METEOR
 
+
+    # Créature incarnée : une meute de dinosaures ne la tue pas d'un coup (morsure plafonnée, puis répit) ; sauvage, si
+    herb = (w.alive & (w.egg == 0) & ~w.dino & (w.diet < 0.35)).nonzero().squeeze(1)
+    if herb.numel() >= 21:
+        prey, pack = int(herb[0]), herb[1:21]
+        w.dino[pack], w.diet[pack] = True, 1.0
+        for j in [prey] + pack.tolist():
+            w.pos[j] = torch.tensor([x, y], device=w.dev)
+            w.controls[j] = [0.0, 0.0, 10]
+            w.z[j], w.wing[j], w.energy[j], w.water[j] = 0.0, 0.0, 80.0, 1.0
+        w.size[prey], w.hp[prey], w.played[prey], w.grace_until[prey] = 1.0, HP_PER_SIZE, True, 0
+        w.step()
+        left = HP_PER_SIZE * (1 - PLAYER_BITE)
+        assert bool(w.alive[prey]) and abs(float(w.hp[prey]) - left) < 1e-3 and int(w.grace_until[prey]) > w.step_count, float(w.hp[prey])
+        w.step()                                                # répit : aucune nouvelle morsure
+        assert bool(w.alive[prey]) and abs(float(w.hp[prey]) - left) < 1e-3, float(w.hp[prey])
+        w.played[prey], w.grace_until[prey] = False, 0
+        for _ in range(3):
+            w.step()
+        assert not bool(w.alive[prey])                          # la même, rendue à la vie sauvage : tuée d'un coup
+        w.alive[pack] = False
+        for j in [prey] + pack.tolist():
+            w.controls.pop(j, None)
 
 def map_checks(args, device):
     """Cartes : lecteur PNG, toutes les cartes de maps/, repères et climat du continent, réglages .json bornés."""

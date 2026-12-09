@@ -11,6 +11,11 @@ BIOME_CELL = 24            # taille des "taches" de biome (remplacée selon --si
 N_IN, N_HID, N_OUT = 20, 16, 3            # sorties : rotation, poussée, monter / descendre
 PROBE_DIST, PROBE_ANGLE = 5.0, 0.7   # 3 "antennes" : gauche / face / droite
 MAX_TURN = 0.25            # rad / pas
+# Créature incarnée (exception annoncée dans l'aide) : une morsure lui retire au plus PLAYER_BITE de ses PV max, puis
+# PLAYER_GRACE pas sans nouvelle morsure : jamais tuée d'un coup, quelques secondes pour fuir
+PLAYER_BITE, PLAYER_GRACE = 0.4, 90
+IDLE_SECONDS = 5.0         # incarné, sans clic ni touche : son cerveau reprend la main (elle broute et fuit seule)
+DANGER_REACH = 20.0        # distance à laquelle un prédateur est signalé à la créature incarnée
 PLAYER_TURN = 1.5          # créature incarnée pilotée par direction : virage 50 % plus vif (exception annoncée dans l'aide)
 # Mammifères : valeur pour un herbivore pur, pour un carnivore pur (interpolée par le gène de régime) ; puis dinosaures
 SPEED = (0.40, 0.55, 0.50)
@@ -26,7 +31,7 @@ BITE, FOOD_ENERGY = 0.25, 4.0        # nourriture mangée / pas, énergie par un
 # facteur. Les équilibres ne bougent pas (densité ∝ gain / dépense), mais une réserve dure deux fois plus longtemps :
 # un lapin qui court, à 50 d'énergie, tient ~11 s sans manger au lieu de ~6 s. Baisser les seules dépenses doublerait les lapins
 # (été ~3 400 pour 2 200 places en small) : la capacité ne suivrait pas.
-ENERGY_PACE = 0.5
+ENERGY_PACE = 0.25         # 0,5 -> 0,25 : une vie incarnée doit durer des minutes (à 50 d'énergie, ~22 s de course sans manger)
 FOOD_FLOOR = 0.05                   # racines non broutables : l'herbe peut toujours repousser
 GROW_BASE, GROW_SPREAD = 0.0007, 0.0035
 START_FRAC = 0.2                     # population de départ, en part de la capacité
@@ -44,7 +49,7 @@ METEOR_DAMAGE = (100.0, 60.0)                # touchée : 100 PV au bord du crat
 WING_MIN, FLY_SPEED, FLY_COST, WING_UPKEEP = 0.5, 0.5, 0.35, 0.02
 CLIMB, FLY_LOW_E, MOUNT_FLOOR = 0.1, 20.0, 0.5   # altitude gagnée par pas (0..1) ; atterrissage forcé ; plancher sur la montagne
 BALM_COST, BALM_HEAL = {"herbe": 2, "fibre": 1}, 50.0   # baume fabriqué au camp (touche 9), soin (touche Y)
-MAX_AGE = 3000
+MAX_AGE = 15000            # 8 min à vitesse x1 (à 3000, on mourait de vieillesse après 100 s : aucune vie jouable)
 MUT_W, MUT_COLOR, MUT_GENE, MUT_DIET = 0.08, 0.04, 0.05, 0.03
 SEX_COST, SOLO_FACTOR = 0.15, 1.25           # part d'énergie donnée par le second parent ; seuil majoré pour se diviser seul
 SPECIES_DIST = 1.1                           # distance génétique au fondateur au-delà de laquelle naît une espèce
@@ -63,7 +68,7 @@ WARP_SECONDS = 3.0
 CONFIRM_SECONDS = 3                          # délai du second appui pour Reset, Charger, Scénario (le monde est partagé)
 SPEEDS = (0.5, 1, 2, 4, 8)                   # vitesses de simulation (touches + et -)
 DAY_STEPS, YEAR_DAYS = 600, 8                # un jour = 600 pas, une année = 8 jours
-THIRST_RATE, THIRST_COST = 0.0008, 0.5       # perte d'eau par pas ; énergie perdue par pas une fois à sec
+THIRST_RATE, THIRST_COST = 0.0003, 0.5       # perte d'eau par pas (à sec en ~110 s) ; énergie perdue par pas une fois à sec
 EGG_STEPS, EGG_MEAT = 120, 30.0              # incubation des œufs de dinosaure ; énergie d'un œuf mangé
 CARCASS, CARRION_BITE, CARRION_DECAY = 15.0, 1.5, 0.997
 PLAGUE_SPREAD, PLAGUE_COST, PLAGUE_RECOVER, PLAGUE_IMMUNE = 0.12, 0.6, 0.01, 800
