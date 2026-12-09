@@ -478,11 +478,11 @@ def selftest(args, device):
     server._command(ux, "POSSESS")                              # sans créature suivie : prend la plus proche du viseur
     assert ux.view.possess and ux.view.follow >= 0 and int(w.owner[ux.view.follow]) == ux.view.lid, ux.view.message
     ux.view.image()
-    assert ux.view.profile.tuto == 1, ux.view.profile.tuto     # étape « incarner » validée
+    assert ux.view.profile.tuto == 0, ux.view.profile.tuto     # on arrive incarné : le guide commence à « bouger »
     w.pos[ux.view.follow] += 6.0                                # « bouger » : on la déplace de 6 unités
     w.pos[:] = w._wrap(w.pos)
     ux.view.image()
-    assert ux.view.profile.tuto == 2, ux.view.profile.tuto
+    assert ux.view.profile.tuto == 1, ux.view.profile.tuto
     cell = w._cell(w.pos[ux.view.follow:ux.view.follow + 1])
     w.biome[cell], w.biome_vis[cell], w.food[cell], w.meat[cell] = PRAIRIE, PRAIRIE, 1.0, 0.0
     assert ux.view.gather_hint() == "fibre"
@@ -491,7 +491,7 @@ def selftest(args, device):
     frame = ux.view.web_frame({})
     head = json.loads(frame[4:4 + struct.unpack("<I", frame[:4])[0]])
     texts = [f["t"] for f in head["floats"]]
-    assert texts.count("+1 fibre") == 3 and "Étape réussie !" in texts and head["tuto"]["step"] == 4, (texts, head["tuto"])
+    assert texts.count("+1 fibre") == 3 and "Étape réussie !" in texts and head["tuto"]["step"] == 3, (texts, head["tuto"])
     i = ux.view.follow
     ux.view.hover = (float(w.pos[i, 0]), float(w.pos[i, 1]), time.monotonic())
     assert ux.view.hover_info()[0].endswith("(toi)"), ux.view.hover_info()
@@ -533,6 +533,40 @@ def selftest(args, device):
     server._command(ux, "STEER 0 0")                            # les flèches reprennent la main
     assert ux.view.goto is None
     server._command(ux, "CLICK nan 3")                          # entrée invalide : ignorée
+    # Souris fluide : l'infobulle montre la créature que le clic toucherait et ne s'éteint pas toute seule ; clic droit
+    # (CANCEL) n'annule que l'action en cours ; glisser incarné décale la vue, RECENTER la ramène ; zoom vers la souris
+    if bool(w.alive[j]) and ux.view.possess:
+        v, at = ux.view, (float(w.pos[j, 0]) + 0.4, float(w.pos[j, 1]))
+        server._command(ux, "HOVER %.2f %.2f" % at)
+        v.hover = v.hover[:2] + (0.0,)                          # survol ancien : toujours affiché
+        assert v._target(*at) == j and v.hover_info()[0].endswith("(toi)"), v.hover_info()
+        server._command(ux, "HOVER nan nan")
+        assert v.hover_info() is None
+        server._command(ux, "CLICK %.2f %.2f" % goal)
+        server._command(ux, "CANCEL")
+        assert v.goto is None and v.possess and v.follow == j, v.message
+        server._command(ux, "CANCEL")                           # rien à annuler : on reste incarné
+        assert v.possess and v.follow == j
+        server._command(ux, "PAN 5 -3")
+        assert v.possess and v.cam_off == [5.0, -3.0], v.cam_off
+        server._command(ux, "PAN nan 1")
+        server._command(ux, "RECENTER")
+        assert v.cam_off == [0.0, 0.0]
+        w.energy[j] = HUNGRY_E - 1                              # un seul seuil : capteur, jauge et alerte ensemble
+        assert "faim" in v.sensors() and v.hunger_alert()
+        w.energy[j] = HUNGRY_E + 1
+        assert "faim" not in v.sensors() and v.hunger_alert() is None
+        w.energy[j] = 150.0
+        server._command(ux, "POSSESS")
+        server._command(ux, "UNFOLLOW")                         # dieu, sans créature suivie : le point visé reste sous la souris
+        pt, vw = (v.cam[0] + 10.0, v.cam[1] - 4.0), v.view_w
+        fx, fy = (pt[0] - v.cam[0]) / vw, (pt[1] - v.cam[1]) / vw
+        server._command(ux, "ZOOM 0.87 %.3f %.3f" % pt)
+        assert v.view_w < vw or vw == VIEW_MIN
+        assert abs((pt[0] - v.cam[0]) / v.view_w - fx) < 1e-3 and abs((pt[1] - v.cam[1]) / v.view_w - fy) < 1e-3, v.cam
+        server._command(ux, "ZOOM 0.87 nan 2")                  # entrée invalide : zoom centré, sans erreur
+        server._command(ux, "CLICK %.2f %.2f" % (float(w.pos[j, 0]), float(w.pos[j, 1])))
+        assert v.possess and v.follow == j, v.message           # de retour dans sa créature, pour la suite (cri d'alerte)
     # Cri d'alerte : un membre de la lignée à portée fuit dans la direction de la créature incarnée, puis son cerveau reprend
     if bool(w.alive[j]) and ux.view.possess:
         m = next(k for k in (w.alive & (w.egg == 0)).nonzero().squeeze(1).tolist() if k != j and k not in w.controls)

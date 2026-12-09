@@ -83,14 +83,13 @@ ITEMS = (("lance",   "Lance",   {"bois": 2, "pierre": 1},   "+40 % de force de c
 ITEM_MAX, CARRY_BASE, CAMP_RADIUS, MEAL = 5, 12, 8.0, 30.0
 # Parcours guidé des vingt premières minutes : une étape à la fois, validée par View._tutorial_done
 TUTORIAL = (
-    ("incarner", "Incarne une créature : touche I (la plus proche du centre de la vue), ou clic sur un lapin puis « Incarner »"),
-    ("bouger", "Déplace-toi : les flèches t'emmènent vers le nord, le sud, l'est ou l'ouest"),
-    ("fibres", "Récolte 3 fibres dans l'herbe (touche E)"),
-    ("camp", "Établis ton camp à l'endroit où tu es (touche G)"),
-    ("stocker", "Dépose ton sac au camp (touche G près du camp)"),
-    ("sac", "Fabrique un sac au camp (touche 8) : il faut 3 fibres"),
-    ("pluie", "Redeviens dieu (touche I) et fais pleuvoir sur ton camp (touche 1)"),
-    ("lance", "Prochain objectif : du bois en forêt et de la pierre en montagne pour une lance (touche 5)"),
+    ("bouger", "Déplace-toi : clique sur la carte, ta créature s'y rend"),
+    ("fibres", "Récolte 3 fibres : va dans l'herbe, puis clique sur « Récolter » (E)"),
+    ("camp", "Construis ton camp ici : bouton « Construire le camp » (G)"),
+    ("stocker", "Dépose ton sac au camp : bouton « Déposer » (G), près de ta tente"),
+    ("sac", "Fabrique un sac : bouton « Sac » (8), au camp ; il faut 3 fibres"),
+    ("pluie", "Redeviens dieu (bouton « Dieu », I), clique sur « Pluie » (1), puis sur ton camp"),
+    ("lance", "Prochain objectif : du bois en forêt et de la pierre en montagne, puis le bouton « Lance » (5) au camp"),
 )
 # Prototype « Partie » (--partie) : la quête en 4 actes d'une lignée, crises du directeur, télémétrie.
 # Les durées sont en pas de simulation : 30 pas = 1 s à vitesse x1.
@@ -114,7 +113,7 @@ CRISIS_KEEP, CRISIS_MANA, CRISIS_SCORE = 0.75, 30, 10
 # Blizzard : énergie perdue par pas, divisée jusqu'à 5 par une fourrure épaisse. Fourrure 0,3 : +0,11/pas, soit ~70 d'énergie
 # sur les 20 s d'une crise (à 0,30 et 40 s, c'était 276, plus que l'énergie maximale : mort certaine) ; fourrure 0,9 : +0,04.
 STORM_COST, STORM_RADIUS = 0.15, 20.0
-HUNGRY_E = 30.0                              # alerte « affamée » pour la créature incarnée (10 morts sur 11 : épuisement)
+HUNGRY_E = 30.0                              # seuil unique de la faim : alerte, capteur, jauge rouge, icône de la lignée (10 morts sur 11 : épuisement)
 # Famine : l'herbe d'un disque perd une part de sa masse et repousse moins vite (sécheresse). Rasée au plancher, même sur un
 # rayon de 14, la lignée sans joueur ratait 12 famines sur 13. Herbe gardée (GPU, 5 graines, sans joueur) : 50 % → 1/7 surmontées,
 # 70 % → 3/8, 100 % (sécheresse seule) → 3/8 : à 70 %, les échecs restants viennent de lignées qui s'effondraient déjà.

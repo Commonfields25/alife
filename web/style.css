@@ -116,6 +116,7 @@ input { background: #1c2230; color: #cdd6f4; border: 1px solid #333c50; border-r
 @keyframes rise { 0% { opacity: 0; margin-top: 0; } 12% { opacity: 1; } 70% { opacity: 1; } 100% { opacity: 0; margin-top: -42px; } }
 #tip { display: none; pointer-events: none; font-size: 12px; z-index: 4; max-width: 260px; }
 #tip b { color: #ffe65a; }
+#tip kbd { margin: 0 3px 0 0; }
 
 /* Partie (--partie) : HUD de jeu, à la place des lignes de texte */
 /* La barre d'actions est là dans la vue épurée ; chiffres et bandeau d'alerte seulement en partie */
@@ -139,7 +140,8 @@ body.partie #guide, body.partie #hud-2 { display: none !important; }
 #ph-alert-bar i { display: block; height: 100%; background: #78e6a0; transition: width .3s; }
 #ph-alert.crise #ph-alert-bar i { background: #e85a5a; } #ph-alert.annonce #ph-alert-bar i { background: #e8a33c; }
 @keyframes pulse-warn { 50% { box-shadow: 0 0 14px #e8a33c88; } }
-#ph-bar { position: absolute; bottom: 40px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; align-items: center; }
+#ph-bar { position: absolute; bottom: 40px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; align-items: center;
+          flex-wrap: wrap; justify-content: center; width: max-content; max-width: 96vw; }   /* au camp, les boutons passent sur deux rangs */
 body:not(.partie) #ph-bar { bottom: 52px; }
 #ph-bar button { display: flex; flex-direction: column; align-items: center; min-width: 70px; padding: 5px 9px; font-weight: 500;
                  background: #000000a6; border: 1px solid #ffffff22; border-radius: 6px; color: #e4e2dc; backdrop-filter: blur(4px); }
