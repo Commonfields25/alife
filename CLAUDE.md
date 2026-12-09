@@ -75,9 +75,10 @@ Les dépendances descendent : `net` → `game` → `sim`, `art`, `config`. `sim`
   ```
   tar --exclude=__pycache__ --exclude=*.pt -cf $env:TEMP\alife.tar alife web clients maps alife_server.py CLAUDE.md
   scp $env:TEMP\alife.tar noe@hermes:/tmp/alife.tar
-  ssh noe@hermes "tar -xf /tmp/alife.tar -C ~/alife; pkill -f '[a]life_server.py'; sleep 2; cd ~/alife; nohup .venv/bin/python alife_server.py --size large --host 127.0.0.1 --port 8766 > server.log 2>&1 < /dev/null & disown"
+  ssh noe@hermes "tar -xf /tmp/alife.tar -C ~/alife; pkill -f '^.venv/bin/python alife_server'; sleep 2; cd ~/alife; nohup .venv/bin/python alife_server.py --size large --host 127.0.0.1 --port 8766 > server.log 2>&1 < /dev/null & disown"
   ```
-  `[a]` : sinon `pkill -f` tue aussi la session SSH qui le lance. `cd ~/alife` : le serveur lit `maps/` et écrit ses fichiers
+  `^` : sans cette ancre, `pkill -f` tue aussi le shell distant qui porte cette ligne (elle contient « alife_server.py »),
+  et le serveur n'est jamais relancé, sans aucun message. `cd ~/alife` : le serveur lit `maps/` et écrit ses fichiers
   dans le dossier courant. `scp` plutôt qu'un tar envoyé par un pipe PowerShell, qui peut abîmer les données binaires.
 - Ne jamais lancer de service permanent sur hermes sans que l'utilisateur le demande.
 
