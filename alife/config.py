@@ -3,7 +3,8 @@
 # ───────────────────────────── Paramètres ─────────────────────────────
 #                 largeur hauteur capacité plancher taille des biomes
 # La capacité doit dépasser l'équilibre d'été des herbivores (sinon plus aucune naissance) : vérifié par le selftest
-SIZES = {"small": (288, 144, 2200, 150, 24), "medium": (1152, 576, 35000, 2000, 48), "large": (2304, 1152, 140000, 10000, 96)}
+# Monde lisible : capacités, planchers et repousse de l'herbe divisés par 3,5 (une dizaine de lapins à l'écran, pas cent)
+SIZES = {"small": (288, 144, 650, 45, 24), "medium": (1152, 576, 10000, 600, 48), "large": (2304, 1152, 40000, 2800, 96)}
 WW, WH = 288, 144          # monde torique, en cellules (remplacé au démarrage selon --size)
 HUNT = 6                   # taille (unités) d'une cellule de chasse / de rencontre
 BIOME_CELL = 24            # taille des "taches" de biome (remplacée selon --size)
@@ -27,7 +28,7 @@ BITE, FOOD_ENERGY = 0.25, 4.0        # nourriture mangée / pas, énergie par un
 # (été ~3 400 pour 2 200 places en small) : la capacité ne suivrait pas.
 ENERGY_PACE = 0.5
 FOOD_FLOOR = 0.05                   # racines non broutables : l'herbe peut toujours repousser
-GROW_BASE, GROW_SPREAD = 0.0024, 0.012
+GROW_BASE, GROW_SPREAD = 0.0007, 0.0035
 START_FRAC = 0.2                     # population de départ, en part de la capacité
 # Morsure de mammifère carnivore : probabilité par pas (comme avant une mise à mort), mais elle ne retire que BITE_CARN PV.
 # Un lapin moyen (taille 1, 100 PV) meurt à la 2e morsure : délai moyen 2/p au lieu de 1/p, d'où p 0,15 -> 0,28
@@ -56,6 +57,8 @@ FOUNDERS = (16, 8, 4)                        # espèces fondatrices : herbivores
 CAM_STEP = 0.085           # déplacement de la caméra par appui, en fraction de la largeur vue
 VIEW_MIN, VIEW_DEFAULT = 40.0, 96.0          # largeur de vue (unités) : zoom maximal, zoom de départ
 SPRITE_PX = 1.0            # en dessous de ce nombre de pixels par unité, on passe des sprites aux points
+SPRITE_WEB = 2.2           # même seuil pour le client web : en dézoomant, des points plutôt que des sprites minuscules entassés
+HUNT_RING = 15.0           # cercle rouge des renards en chasse : seulement à cette distance de la créature incarnée
 WARP_SECONDS = 3.0
 CONFIRM_SECONDS = 3                          # délai du second appui pour Reset, Charger, Scénario (le monde est partagé)
 SPEEDS = (0.5, 1, 2, 4, 8)                   # vitesses de simulation (touches + et -)
@@ -134,9 +137,9 @@ ONBOARD = (("manger", "Clique sur l'herbe pour y aller et manger, jusqu'à ce qu
            ("pouvoir", "Passe en Mode Dieu (I), clique sur un pouvoir en bas, puis sur ton troupeau"))
 WAVE_SPEED = 0.5                             # Manne, Pluie : avancée du front de pousse, en unités par pas (~1 s pour 14)
 METEOR_PUSH, SCAR_STEPS = 6.0, 900           # onde de choc du météore (unités au centre) ; cratère fumant 30 s
-# Traces de mort (affichage) : cause notée par cellule, effacée au bout de GORE_STEPS pas (30 s : sang frais -> brun -> os)
+# Traces de mort (affichage) : cause notée par cellule, effacée au bout de GORE_STEPS pas (6 s : sang frais -> brun -> os)
 DEATH_PRED, DEATH_EXHAUST, DEATH_FIRE, DEATH_OLD, DEATH_METEOR = 1, 2, 3, 4, 5   # épuisement = faim, soif, froid, maladie
-GORE_STEPS = 900
+GORE_STEPS = 180
 CRY_RADIUS, CRY_STEPS, CRY_COOLDOWN = 15.0, 45, 5.0   # cri d'alerte : portée, durée de la fuite (pas), recharge (s)
 GOTO_REACH = 1.2                           # clic sur la carte : distance à laquelle la créature incarnée est arrivée
 POWER_NAMES = {"FOOD": "Manne", "RAIN": "Pluie", "PREDATOR": "Renards", "DROUGHT": "Sécheresse", "FIRE": "Incendie",
@@ -178,7 +181,7 @@ START_RADIUS, LAIR_RADIUS = 30.0, 8.0            # rayon autour d'un départ où
 
 SPARK = "▁▂▃▄▅▆▇█"
 SEASONS = ("printemps", "été", "automne", "hiver")
-CLASS_NAMES = ("Lapin", "Renard", "Dinosaure", "Sanglier")       # classe d'affichage : 0 herbivore, 1 carnivore, 2 dinosaure, 3 omnivore
+CLASS_NAMES = ("Lapin", "Renard", "Dinosaure", "Lapin")          # trois types affichés : l'omnivore (classe 3 de la simulation) est montré en lapin
 GENUS = ("Lepus", "Vulpes", "Tyrannus", "Sus")
 SYLLABLES = ("ka", "ro", "mi", "ta", "lu", "ne", "vi", "so", "da", "ze", "bo", "ri", "fa", "gu", "pe", "xo")
 CHALLENGES = (                                  # intitulé ; l'objectif est calculé dans World._goal

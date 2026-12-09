@@ -16,7 +16,8 @@ node --check web/app.js                          # vérification de syntaxe du c
 python -m pyflakes alife                         # noms indéfinis (ignorer les avertissements dus aux imports en étoile)
 ```
 
-Tailles : `small` 288×144 (2 200 créatures max), `medium` 1152×576 (35 000), `large` 2304×1152 (140 000).
+Tailles : `small` 288×144 (650 créatures max), `medium` 1152×576 (10 000), `large` 2304×1152 (40 000).
+Densité voulue : une dizaine de créatures à l'écran au zoom de départ (trois types affichés : lapins, renards, dinosaures).
 La capacité doit rester au-dessus de l'équilibre d'été des herbivores (vérifié par le calcul dans le selftest, affiché par `--bench`).
 
 ## Architecture
