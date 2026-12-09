@@ -74,6 +74,7 @@ class World:
         self.W1, self.Wr, self.W2, self.hid = z(N, N_IN, N_HID), z(N, N_HID, N_HID), z(N, N_HID, N_OUT), z(N, 1, N_HID)
         self.gear = z(N, 3)                                        # niveaux lance / manteau / gourde de la créature incarnée
         self.flee_until, self.flee_ang = z(N, dtype=torch.long), z(N)   # cri d'alerte : fuite jusqu'au pas donné, dans cette direction
+        self.played, self.grace_until = z(N, dtype=torch.bool), z(N, dtype=torch.long)   # incarnée par un joueur ; répit après une morsure
         self.camps = []                                            # [x, y, couleur] des camps des joueurs, pour l'affichage
         # Relief, rivières et biomes : cartes de bruit (altitude, température, humidité) découpées par seuils
         self.alt, self.temp, wet = (self._noise(C.BIOME_CELL, 0.35) for _ in range(3))
@@ -257,6 +258,8 @@ class World:
         self.hid[idx] = 0.0
         self.gear[idx] = 0.0
         self.flee_until[idx] = 0
+        self.played[idx] = False
+        self.grace_until[idx] = 0
         self.z[idx] = 0.0                                           # on naît au sol ; les PV suivent la taille (voir _full_hp)
 
     def _full_hp(self, idx):
@@ -468,7 +471,8 @@ class World:
         # 8) Chasse dans la cellule de chasse. Force de chasse = somme des appétits carnés des mammifères présents ;
         #    proies = mammifères plutôt herbivores (régime < 0,5) et œufs. Les dinosaures chassent tous les mammifères.
         #    Deux couches qui ne se mêlent pas : au sol, et en vol (seul un volant attaque un volant). Une morsure retire
-        #    des PV ; la proie meurt à 0 PV. Les œufs et les morsures de dinosaure tuent d'un coup (BITE_APEX > 130 PV).
+        #    des PV ; la proie meurt à 0 PV. Les œufs et les morsures de dinosaure tuent d'un coup (BITE_APEX > 130 PV),
+        #    sauf la créature incarnée (PLAYER_BITE, PLAYER_GRACE).
         hcell = (self.pos[:, 1] / HUNT).long() * (C.WW // HUNT) + (self.pos[:, 0] / HUNT).long()
         zeros = torch.zeros((C.WW // HUNT) * (C.WH // HUNT), device=d)
         hunt = meat_eff * (mammal & (diet >= 0.35)) + 0.4 * self.gear[:, 0] * mammal    # une lance fait de n'importe qui un chasseur
@@ -478,7 +482,12 @@ class World:
         by_apex = mammal & (torch.rand(N, device=d) < (1 - (1 - KILL_APEX) ** na) * vuln)
         bitten = ((mammal & (diet < 0.5) & ~by_apex) | is_egg) \
             & (torch.rand(N, device=d) < (1 - (1 - KILL_PROB) ** (pack - hunt).clamp(min=0)) * torch.where(is_egg, 0.25, 1.0))
-        self.hp -= BITE_APEX * by_apex + torch.where(is_egg, BITE_APEX, BITE_CARN) * bitten
+        bite = BITE_APEX * by_apex + torch.where(is_egg, BITE_APEX, BITE_CARN) * bitten
+        # Créature incarnée (exception annoncée) : morsure plafonnée, puis un répit ; masques de taille fixe
+        bite = torch.where(self.played, torch.minimum(bite, PLAYER_BITE * HP_PER_SIZE * self.size), bite) \
+            * ~(self.played & (self.grace_until > self.step_count))
+        self.grace_until = torch.where(self.played & (bite > 0), self.step_count + PLAYER_GRACE, self.grace_until)
+        self.hp -= bite
         killed = (by_apex | bitten) & (self.hp <= 0)
         e = torch.where(is_egg, EGG_MEAT, self.energy.clamp(min=0))
         meat_a = zeros.index_add(0, hcell, MEAT_APEX * e * (by_apex & killed))
