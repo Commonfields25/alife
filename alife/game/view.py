@@ -60,6 +60,7 @@ class View:
         self.cry_ready, self.cry_wave = 0.0, None   # cri d'alerte : fin de la recharge ; (x, y, pas) de la dernière onde
         self.hungry = False                         # alerte de faim déjà donnée pour ce passage sous HUNGRY_E
         self.goldwave = None            # cap de trait franchi : (pas de départ) de l'onde dorée sur le troupeau
+        self.cam_off = [0.0, 0.0]       # incarné : décalage de la vue pendant un glisser (RECENTER le remet à zéro)
         self.goto = None                # clic sur la carte, incarné : {"x", "y"} ou {"id", "age"} (rejoindre un partenaire)
         self.born, self.spawned = time.monotonic(), False   # survie libre : arrivée incarné dans sa lignée (spawn)
 
@@ -98,6 +99,7 @@ class View:
             if bool(self.world.alive[self.follow]):
                 self._log("fin_incarnation", vie_s=self._incarn_seconds())
         self.follow, self.possess, self.mating, self.mate_target, self.goto = -1, False, None, None, None
+        self.cam_off = [0.0, 0.0]
 
     def _incarn_seconds(self):
         return round((self.world.step_count - self.incarn_step) / 30, 1)
@@ -161,23 +163,31 @@ class View:
         j = int(dist.argmin())
         return j if float(dist[j]) <= max(2.0, px * self.view_w / self.W) else -1
 
+    def _target(self, x, y):
+        """La créature que vise la souris en (x, y), la même pour l'infobulle et pour le clic ; -1 dans le vide.
+        Pendant le choix d'un partenaire, les partenaires proposés passent devant les autres."""
+        w = self.world
+        free = w.alive & (w.egg == 0)
+        if self.possess and self.mating:
+            pool = torch.zeros_like(free)
+            pool[torch.tensor(self.mating["ids"], device=w.dev)] = True
+            j = self._pick(x, y, pool & free)
+            if j >= 0:
+                return j
+        return self._pick(x, y, free)
+
     def click(self, x, y):
         """Clic gauche sur la carte. Incarné : choisir un partenaire proposé, rejoindre la cible, ou aller au point.
         Dieu : un membre de sa lignée est incarné aussitôt ; une autre créature est suivie."""
         w = self.world
-        free = w.alive & (w.egg == 0)
+        j = self._target(x, y)
         if self.possess and self.follow >= 0:
-            if self.mating:
-                pool = torch.zeros_like(free)
-                pool[torch.tensor(self.mating["ids"], device=w.dev)] = True
-                j = self._pick(x, y, pool & free)
-                if j >= 0:
-                    return self._mate_choose(self.mating["ids"].index(j))
-            if self.mate_target is not None and self._pick(x, y, free) == self.mate_target["id"]:
+            if self.mating and j in self.mating["ids"]:
+                return self._mate_choose(self.mating["ids"].index(j))
+            if self.mate_target is not None and j == self.mate_target["id"]:
                 t = self.mate_target
                 self.goto = dict(id=t["id"], age=t["age"])
                 return "CIBLE : " + self.mate_text()
-            j = self._pick(x, y, free)
             if j >= 0 and j != self.follow:                     # une créature : partenaire compatible, sinon on la suit
                 i = self.follow
                 genes = w._genes(w.W1, w.diet, w.fur, w.size, w.wing, w.color, w.dino)
@@ -189,14 +199,16 @@ class View:
                 return "POURSUITE : " + w.describe(j).split("  ")[0] + " (un carnivore mord sa proie en la rattrapant)"
             self.goto = dict(x=x % C.WW, y=y % C.WH, gather=True)
             return ""
-        j = self._pick(x, y, free & (w.owner == self.lid))
-        if j >= 0:
-            self.release()
-            self.death = None
-            self.follow, self.possess = j, True
-            self._take()
-            return "INCARNÉ : clique sur la carte pour t'y rendre · U s'accoupler · I redevenir dieu"
-        return self.follow_near(x, y) if self._pick(x, y, free) >= 0 else ""
+        if j < 0:
+            return ""
+        self.release()
+        self.death = None
+        self.follow, self.follow_age = j, int(w.age[j])
+        if int(w.owner[j]) != self.lid:
+            return "SUIVI : " + w.describe(j).split("  ")[0]
+        self.possess = True
+        self._take()
+        return "INCARNÉ : clique sur la carte pour t'y rendre · U s'accoupler · I redevenir dieu"
 
     def spawn(self):
         """Survie libre : on arrive incarné dans un membre de sa lignée. Sans lignée vivante, on adopte un troupeau de
@@ -248,7 +260,6 @@ class View:
         w.flee_ang[herd] = ang
         w.craters.append([x, y, CRY_RADIUS, 20, (255.0, 236.0, 190.0)])               # onde du cri, visible de tous
         self.cry_wave = (x, y, w.step_count)
-        self._float("Cri d'alerte !", (255, 236, 190))
         return "CRI D'ALERTE : %d membres de ta lignée te suivent dans ta fuite" % int(herd.sum())
 
     def move(self, dx, dy):
@@ -289,7 +300,7 @@ class View:
             return self._mate_open()
         if cmd == "FOLLOW":
             return self.follow_near(*self.aim())
-        if cmd == "UNFOLLOW":
+        if cmd in ("UNFOLLOW", "CANCEL"):                       # CANCEL (clic droit) : n'annule que l'action en cours
             if self.mating or self.mate_target is not None:  # Échap pendant le choix ou la poursuite : on annule seulement ça
                 self.mating = self.mate_target = self.goto = None
                 if self.possess:
@@ -299,6 +310,8 @@ class View:
                 self.goto = None
                 self.steer(0, 0, 0)
                 return "Arrêt"
+            if cmd == "CANCEL":
+                return ""
             self.release()
             if self.death:                                   # Échap sur l'écran de mort : on reste dieu
                 self.death = None
@@ -347,21 +360,36 @@ class View:
         if cmd == "NAME" and args:
             self.name = "".join(ch for ch in " ".join(args) if ch.isalnum() or ch in " _-")[:16] or self.name
             return "Pseudo : " + self.name
-        if cmd == "ZOOM" and len(args) == 1:
+        if cmd == "ZOOM" and len(args) in (1, 3):                   # facteur, puis (web) le point du monde sous la souris
             try:
-                self.zoom(min(4.0, max(0.25, float(args[0]))))
+                f, at = float(args[0]), [float(a) for a in args[1:]]
             except ValueError:
-                pass
+                return ""
+            if not math.isfinite(f):
+                return ""
+            old = self.view_w
+            self.zoom(min(4.0, max(0.25, f)))
+            # Sans créature suivie, le point sous la souris reste sous la souris ; sinon le zoom reste centré sur elle
+            if at and self.follow < 0 and all(math.isfinite(a) and abs(a - c) <= old for a, c in zip(at, self.cam)):
+                self.cam = [a + (c - a) * self.view_w / old for a, c in zip(at, self.cam)]
+                self.cam_target = list(self.cam)
             return ""
         if cmd == "PAN" and len(args) == 2:
             try:
                 dx, dy = float(args[0]), float(args[1])
             except ValueError:
                 return ""
-            if not self.possess:
+            if not (math.isfinite(dx) and math.isfinite(dy)):
+                return ""
+            if self.possess:                                        # incarné : on regarde autour, à un écran au plus
+                self.cam_off = [max(-self.view_w, min(self.view_w, o + v)) for o, v in zip(self.cam_off, (dx, dy))]
+            else:
                 self.release()
                 self.cam_target[0] += max(-C.WW, min(C.WW, dx))
                 self.cam_target[1] += max(-C.WH, min(C.WH, dy))
+            return ""
+        if cmd == "RECENTER":                                       # glisser relâché : la vue revient sur la créature
+            self.cam_off = [0.0, 0.0]
             return ""
         if cmd == "SWITCH":                                             # clic droit (x y) ou Tab (sans argument)
             try:
@@ -561,7 +589,7 @@ class View:
         if not self.possess or i < 0 or not bool(w.alive[i]):
             return []
         out = []
-        if float(w.energy[i]) < 40:
+        if float(w.energy[i]) < HUNGRY_E:
             out.append("faim")
         if float(w.water[i]) < 0.3:
             out.append("soif")
@@ -627,7 +655,7 @@ class View:
             j = self.mate_target["id"]
             dx, dy = self._delta(float(w.pos[j, 0]), float(w.pos[j, 1]))
             arrow = (dx, dy, GENE_RGB.get(self._gain(j)[0], (255, 200, 230)))
-        elif e < 0.4 * thr:                                         # affamée : l'herbe passe avant la balise
+        elif e < HUNGRY_E:                                          # affamée : l'herbe passe avant la balise
             f = self._food_dir(float(w.pos[i, 0]), float(w.pos[i, 1]))
             arrow = (f[0], f[1], (120, 255, 120)) if f else None
         elif self.quest_goal() is not None:                         # quête : boussole dorée vers la balise de l'acte
@@ -813,8 +841,6 @@ class View:
     # ───────────────────────────── Parcours guidé, infobulle, mort ─────────────────────────────
     def _tutorial_done(self, key):
         w, p = self.world, self.profile
-        if key == "incarner":
-            return self.possess
         if key == "bouger":
             if not self.possess:
                 return False
@@ -859,7 +885,8 @@ class View:
             self.tuto_origin = None
             if self.possess and self.follow >= 0:               # point de départ de l'étape « bouger », pris dès maintenant
                 self.tuto_origin = (float(self.world.pos[self.follow, 0]), float(self.world.pos[self.follow, 1]))
-            self.message = "ÉTAPE RÉUSSIE" + (" : guide terminé !" if p.tuto == len(TUTORIAL) else "")
+            if p.tuto == len(TUTORIAL):
+                self.message = "Guide terminé !"
             self._float("Étape réussie !", (120, 230, 160))
         self.floats = [f for f in self.floats if now - f["born"] < FLOAT_SECONDS]
 
@@ -878,14 +905,15 @@ class View:
         return dict(step=p.tuto + 1, total=len(TUTORIAL), text=TUTORIAL[p.tuto][1])
 
     def hover_info(self):
-        """Lignes de l'infobulle pour la créature sous la souris (survol de moins d'une seconde)."""
-        if not self.hover or time.monotonic() - self.hover[2] > 1.0:
+        """Lignes de l'infobulle pour la créature sous la souris : celle que le clic toucherait (_target), sinon un œuf.
+        Elle reste tant que la souris est sur la carte (le client envoie « HOVER nan nan » en la quittant)."""
+        if not self.hover:
             return None
         w = self.world
-        dist = w.torus_dist(w.pos[:, 0], w.pos[:, 1], self.hover[0], self.hover[1])
-        dist[~w.alive] = float("inf")
-        i = int(dist.argmin())
-        if float(dist[i]) > max(1.5, 14.0 * self.view_w / self.W):          # à moins d'environ 14 pixels écran
+        i = self._target(self.hover[0], self.hover[1])
+        if i < 0:
+            i = self._pick(self.hover[0], self.hover[1], w.alive)
+        if i < 0:
             return None
         sp = int(w.species[i])
         name = species_name(int(w.sp_seed[sp]), int(w.sp_class[sp]))
@@ -1064,8 +1092,8 @@ class View:
         win = zbuf[tgt] == prio
         img[tgt[win]] = rgb[win]
         eyes = tgt[win & glow]
-        # Créatures parrainées : petit trait à la couleur du joueur au-dessus de la tête
-        own = (vis & ~is_egg & (w.owner > 0)).nonzero().squeeze(1)
+        # Lignées des autres joueurs : petit trait à leur couleur au-dessus de la tête (la sienne a déjà son halo au sol)
+        own = (vis & ~is_egg & (w.owner > 0) & (w.owner != self.lid)).nonzero().squeeze(1)
         if own.numel():
             colors = torch.tensor(PLAYER_COLORS, device=d).float()[(w.owner[own] - 1) % len(PLAYER_COLORS)]
             for dx in range(-k, k + 1):
@@ -1076,12 +1104,14 @@ class View:
         mine = vis & ~is_egg & (w.owner == self.lid) if self.lid > 0 else torch.zeros_like(vis)
         if self.possess and self.follow >= 0:
             mine[self.follow] = False
+        for j, *_ in self.mate_marks():                             # le numéro du partenaire occupe déjà la place
+            mine[j] = False
         if bool(mine.any()):
             storm = w.torus_dist(w.pos[:, 0], w.pos[:, 1], w.storm[0], w.storm[1]) < w.storm[2] if w.storm is not None \
                 else torch.zeros_like(mine)
             fear = mine & (w.flee_until > w.step_count)
             cold = mine & ~fear & (storm | ((w.clim[w._cell(w.pos)] == 1) & (w.fur < 0.5)))
-            hungry = mine & ~fear & ~cold & (w.energy < 40)
+            hungry = mine & ~fear & ~cold & (w.energy < HUNGRY_E)
             head = py - 14 * k - (w.z * 10 * k).round().long()
             for key, m in (("fear", fear), ("cold", cold), ("hungry", hungry)):
                 sel = m.nonzero().squeeze(1)
@@ -1149,7 +1179,7 @@ class View:
         # Jauge : rouge quand elle a faim, jaune en chemin, vert vif dès qu'elle peut s'accoupler (seuil de reproduction)
         width, y = 12 * lod, fy + 4 * lod
         fill = min(1.0, cue["energy"] / max(cue["thr"], 1e-6))
-        rgb = (90.0, 255.0, 110.0) if fill >= 1 else (255.0, 90.0, 80.0) if fill < 0.4 else (255.0, 210.0, 70.0)
+        rgb = (90.0, 255.0, 110.0) if fill >= 1 else (255.0, 90.0, 80.0) if cue["energy"] < HUNGRY_E else (255.0, 210.0, 70.0)
         bar = [(fx - width // 2 + a, y + b) for a in range(width) for b in range(lod)]
         self._plot(img, cols, ph, bar, (25.0, 25.0, 35.0))
         self._plot(img, cols, ph, bar[:int(len(bar) * fill) // lod * lod], rgb)
@@ -1215,7 +1245,7 @@ class View:
             else:
                 self.follow_age = int(w.age[self.follow])
                 for i, size in ((0, C.WW), (1, C.WH)):
-                    delta = (float(w.pos[self.follow, i]) - self.cam_target[i]) % size
+                    delta = (float(w.pos[self.follow, i]) + self.cam_off[i] - self.cam_target[i]) % size
                     self.cam_target[i] += delta - size if delta > size / 2 else delta
         for i in (0, 1):                                            # caméra lissée vers sa cible
             self.cam[i] += (self.cam_target[i] - self.cam[i]) * 0.3

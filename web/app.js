@@ -1,7 +1,7 @@
 // Client web d'A-Life : affiche les images envoyées par le serveur et lui transmet les actions du joueur.
 const $ = id => document.getElementById(id);
 const cv = $('view'), ctx = cv.getContext('2d');
-const TOOLS = [['FOLLOWAT', 'Suivre', 0], ['FOOD', 'Nourriture', 10, 'F'], ['RAIN', 'Pluie', 10, '1'], ['PREDATOR', 'Renards', 15, 'P'],
+const TOOLS = [['FOOD', 'Nourriture', 10, 'F'], ['RAIN', 'Pluie', 10, '1'], ['PREDATOR', 'Renards', 15, 'P'],
                ['DROUGHT', 'Sécheresse', 15, '2'], ['FIRE', 'Incendie', 20, '3'], ['DINO', 'Dinos', 25, 'D'],
                ['PLAGUE', 'Épidémie', 25, '4'], ['METEOR', 'Météore', 30, 'M']];
 const KEYS = {f: 'FOOD', m: 'METEOR', p: 'PREDATOR', d: 'DINO', '1': 'RAIN', '2': 'DROUGHT', '3': 'FIRE', '4': 'PLAGUE'};
@@ -10,22 +10,21 @@ const GLOBAL = {' ': 'PAUSE', '+': 'FASTER', '-': 'SLOWER', t: 'WARP', s: 'SAVE'
                 '5': 'CRAFT lance', '6': 'CRAFT manteau', '7': 'CRAFT gourde', '8': 'CRAFT sac', '9': 'CRAFT baume', a: 'FLY', y: 'HEAL'};
 const CLS = ['Lapins', 'Renards', 'Dinos', 'Sangliers'], CLSRGB = ['#96c8ff', '#ff9650', '#c878ff', '#c89650'];
 const INPUTS = ['Manger', '', '', 'Herbiv.', '', '', 'Carniv.', '', '', 'Dinos', '', '', 'Eau', '', '', 'Én.', 'Sf', 'Alt', 'Br', '1'];
-let ws, hdr = null, tool = 'FOLLOWAT', img = null, mouse = null, drag = null, held = {};
+let ws, hdr = null, img = null, mouse = null, drag = null, held = {};
 let lastStep = 0, lastDeath = '', lastHover = 0;
 const seenFloats = new Set();
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 const send = s => { if (ws && ws.readyState === 1) ws.send(s); };
 const isChar = () => hdr && hdr.possess;
+const hungry = () => (hdr.sensors || []).includes('faim');   // seuil unique, côté serveur (HUNGRY_E)
 
 // ── Barre des pouvoirs (mode dieu) et boutons à commande fixe
-$('tools').innerHTML = TOOLS.map(t => `<button data-t="${t[0]}" data-cost="${t[2]}" title="${t[3] ? 'Touche ' + t[3] + ', ou clic sur la carte' : 'Clic sur une créature'}">` +
-  `${t[1]}${t[2] ? '<small>' + t[2] + '</small>' : ''}</button>`).join('');
-function pickTool(t) { tool = t; document.querySelectorAll('[data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === t)); }
-document.querySelectorAll('[data-t]').forEach(b => b.onclick = () => pickTool(b.dataset.t));
+$('tools').innerHTML = TOOLS.map(t => `<button data-t="${t[0]}" data-cost="${t[2]}" title="Clic, puis clic sur la carte (clic droit annule) · touche ${t[3]} : sous la souris">` +
+  `${t[1]}<small>${t[2]}</small></button>`).join('');
+document.querySelectorAll('[data-t]').forEach(b => b.onclick = () => arm(b.dataset.t));
 // Nouveau monde, Charger, Scénario demandent un second clic (le serveur l'annonce) : le menu reste ouvert pour le faire
 const CONFIRM = ['RESET', 'LOAD', 'SCENARIO', 'NEXTMAP'];
 document.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { send(b.dataset.c); if (!CONFIRM.includes(b.dataset.c)) closeMenus(); });
-pickTool('FOLLOWAT');
 
 // ── Menu Partie, aide, pseudo
 const closeMenus = () => { $('menu').classList.remove('open'); $('help').style.display = 'none'; };
@@ -33,16 +32,17 @@ $('menu-btn').onclick = ev => { ev.stopPropagation(); $('menu').classList.toggle
 $('help-btn').onclick = () => { $('help').style.display = 'block'; $('menu').classList.remove('open'); };
 $('help').textContent = `J affiche ou masque les panneaux (espèces, populations, cerveau, fabrication) ; ? cette aide.
 
-Tu arrives incarné dans un membre de ta lignée (8 lapins). Quatre gros boutons en bas : Incarner/Dieu, S'accoupler, Cri, Manne.
+Tu arrives incarné dans un membre de ta lignée (8 lapins). Gros boutons en bas : Incarner/Dieu, S'accoupler, Cri, Manne, Pluie (en dieu).
 Souris : clic au sol = y aller (l'herbe se broute toute seule) · clic sur une créature compatible = s'accoupler à l'arrivée,
-  sur une autre = la poursuivre · clic droit (ou Tab) sur un membre de ta lignée = l'incarner, clic droit dans le vide = dieu.
-À ta mort, tu continues aussitôt dans le membre de ta lignée le plus proche. « Construire le camp » débloque récolte et fabrication.
+  sur une autre = la poursuivre (l'infobulle dit ce que fera le clic) · clic droit = annuler, rien d'autre · Tab = membre suivant
+  glisser = regarder autour (la vue revient sur ta créature au relâcher) · molette = zoom · X masque le guide.
+À ta mort, tu continues aussitôt dans le membre de ta lignée le plus proche. Récolter est toujours là ; la fabrication apparaît au camp.
 
 Deux modes : en DIEU, tu observes et lances des pouvoirs ; en PERSONNAGE, tu incarnes une créature.
 Touche I (ou le bouton en bas) pour passer de l'un à l'autre.
 
 Dieu : clic sur un membre de ta lignée = l'incarner · clic sur une autre créature = la suivre
-  glisser (clic droit ou gauche) = déplacer la vue · molette = zoom
+  glisser (clic droit ou gauche) = déplacer la vue · molette = zoom vers la souris
   Pouvoirs : clic sur un bouton en bas, puis sur la carte (cercle = zone d'effet ; clic droit ou Échap annule)
   ou F M P D 1 2 3 4 = pouvoir directement sous la souris (ils coûtent du mana) · Échap lâcher
 Personnage : clic sur la carte = y aller (repère au sol) · flèches = aller vers le nord, le sud, l'est, l'ouest
@@ -102,7 +102,7 @@ function panels() {
   document.body.classList.toggle('is-char', !!hdr.possess);
   $('top').textContent = `Gén. ${t.gen} · ${CLS.map((c, i) => c + ' ' + t.counts[i]).join(' · ')} · ${t.eggs} œufs · ${t.when} · ${hdr.where}` +
     ` · ${hdr.map ? hdr.map.name + ' · ' : ''}${hdr.scenario} · ${t.sps} pas/s${t.gpu ? ' · ' + t.gpu : ''}`;
-  mapCard(hdr.map); mode(); phud(); guide(); others(); character(); floats(); marks(); tooltip(); death(); hud();
+  hover(); mapCard(hdr.map); mode(); phud(); guide(); others(); character(); floats(); marks(); tooltip(); death(); hud();
 }
 // Carte en cours, dans le menu : miniature nette (ou dé pour la genèse au hasard), nom, description, modificateurs
 function mapCard(m) {
@@ -143,23 +143,18 @@ function hud() {
   }
   if (hdr.possess) {
     const c = hdr.char, v = c.vit || {energy: 0, energy_max: 1, water: 0, hp: 0, hp_max: 1, z: 0};
-    const used = Object.values(c.carry).reduce((a, b) => a + b, 0), lowE = v.energy < 25, lowW = v.water < 25;
-    l1 = `<b>PERSONNAGE</b> ${name}   <span class="${lowE ? 'low' : ''}">énergie ${bar(v.energy, v.energy_max)} ${v.energy}</span>` +
+    const used = Object.values(c.carry).reduce((a, b) => a + b, 0), lowE = hungry(), lowW = v.water < 25;
+    l1 = `<b>PERSONNAGE</b> ${name}   ${hdr.mating ? '<span class="ok">' + esc(hdr.mating) + '</span>' : esc(hdr.msg)}` +
+      `   ${(hdr.sensors || []).length ? '<span class="low">' + esc(hdr.sensors.join('  ')) + '</span>   ' : ''}<span class="${lowE ? 'low' : ''}">énergie ${bar(v.energy, v.energy_max)} ${v.energy}</span>` +
       `   <span class="${lowW ? 'low' : ''}">eau ${bar(v.water, 100)} ${v.water} %</span>` +
       `   <span class="${v.hp < 0.3 * v.hp_max ? 'low' : ''}">PV ${bar(v.hp, v.hp_max)} ${v.hp}</span>` +
-      `${v.z ? '   en vol, altitude ' + v.z + ' %' : ''}   sac ${used}/${c.cap}` +
-      `   ${(hdr.sensors || []).length ? '<span class="low">' + esc(hdr.sensors.join('  ')) + '</span>' : ''}` +
-      `   ${hdr.hint ? '<span class="ok">ici : ' + esc(hdr.hint) + '</span>' : 'rien à récolter ici'}` +
-      `   ${hdr.mating && !hdr.partie ? '<span class="ok">' + esc(hdr.mating) + '</span>' : esc(hdr.msg)}`;
-    l2 = [key('clic', 'aller'), key('↑↓←→', 'aller'), key('U', 'partenaire'), key('Espace', 'cri d\'alerte'),
-          ...(hdr.choosing ? [key('1 2 3', 'choisir')] : []), ...(hdr.mating ? [key('Échap', 'annuler')] : []),
-          key('E', 'récolter'), key('G', 'camp / stocker'), key('H', 'manger'), key('Y', 'soigner'), ...(v.wing ? [key('A', 'voler')] : []),
-          key('5', 'lance'), key('6', 'manteau'), key('7', 'gourde'), key('8', 'sac'), key('9', 'baume'), key('I', 'dieu : pouvoirs'), key('J', 'panneaux'), key('?', 'aide')].join('  ');
+      `${v.z ? '   en vol, altitude ' + v.z + ' %' : ''}   sac ${used}/${c.cap}`;
+    l2 = [key('clic', 'aller / rejoindre'), key('clic droit', 'annuler'), key('glisser', 'regarder autour'), key('molette', 'zoom'),
+          ...(hdr.choosing ? [key('1 2 3', 'choisir')] : []), key('Tab', 'membre suivant'), key('J', 'panneaux'), key('?', 'aide')].join('  ');
   } else {
-    l1 = `<b>DIEU</b> ${name ? 'suit ' + name : ''}   mana ${bar(hdr.mana, 100)} ${hdr.mana}   ${pop}   ${esc(t.when)}   ${esc(hdr.msg)}`;
-    l2 = [key('clic', 'incarner (ta lignée) / suivre'), key('glisser', 'vue'), key('I', 'incarner'), key('Tab / clic droit', 'membre suivant'), key('↑↓←→', 'caméra'), key('F', 'manne'), key('1', 'pluie'), key('2', 'sécheresse'),
-          key('3', 'feu'), key('4', 'épidémie'), key('P', 'renards'), key('D', 'dinos'), key('M', 'météore'), key('Espace', 'pause'),
-          key('+−', 'vitesse'), ...(hdr.partie ? [key('K', 'nouvelle partie')] : []), key('J', 'panneaux'), key('?', 'aide')].join('  ');
+    l1 = `<b>DIEU</b> ${name ? 'suit ' + name : ''}   ${esc(hdr.msg)}   mana ${bar(hdr.mana, 100)} ${hdr.mana}   ${pop}   ${esc(t.when)}`;
+    l2 = [key('clic', 'incarner (ta lignée) / suivre'), key('clic droit', 'annuler'), key('glisser', 'vue'), key('molette', 'zoom'), key('Tab', 'membre suivant'),
+          key('2 3 4 P D M', 'autres pouvoirs, sous la souris'), key('Espace', 'pause'), key('+−', 'vitesse'), key('J', 'panneaux'), key('?', 'aide')].join('  ');
   }
   $('hud-1').innerHTML = l1; $('hud-2').innerHTML = l2;
 }
@@ -179,7 +174,8 @@ const POWERS = [['FOOD', 'F', 'Manne', 10, '🌾', 10], ['RAIN', '1', 'Pluie', 1
 const PARTIE_POWERS = ['FOOD', 'RAIN', 'METEOR', 'PLAGUE'];
 const RADIUS = Object.fromEntries(POWERS.map(p => [p[0], p[5]]));
 let lastBar = '', armed = null;            // pouvoir choisi dans la barre, en attente d'un clic sur la carte
-function arm(c) { armed = armed === c ? null : c; lastBar = ''; aim(); }
+function arm(c) { armed = armed === c ? null : c; lastBar = ''; aim();
+  document.querySelectorAll('[data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === armed)); }
 function phud() {
   const p = hdr.partie;
   document.body.classList.toggle('partie', !!p);
@@ -196,16 +192,19 @@ function phud() {
   // Boutons : le corps quand on est incarné, les pouvoirs en dieu (I passe de l'un à l'autre)
   const btn = (c, k, label, extra = '', cls = '', off = false) =>
     `<button data-a="${c}" class="${cls}" ${off ? 'disabled' : ''}><kbd>${k}</kbd>${label}${extra}</button>`;
-  // Survie libre : 4 gros boutons, toujours les mêmes ; le camp et la fabrication n'apparaissent qu'une fois le camp construit
-  const ch = hdr.char, food = POWERS.find(x => x[0] === 'FOOD'), big = !p;
+  // Survie libre : 5 gros boutons, toujours les mêmes ; Récolter dès qu'on est incarné, la fabrication quand on est au camp
+  const ch = hdr.char, food = POWERS.find(x => x[0] === 'FOOD'), rain = POWERS.find(x => x[0] === 'RAIN'), big = !p;
   const bar = big
     ? btn('POSSESS', 'I', hdr.possess ? '✦ Dieu' : '🐇 Incarner', '', 'big') +
       btn('MATE', 'U', hdr.choosing ? 'Clique un partenaire' : '♥ S\'accoupler', '', 'big' + (hdr.choosing ? ' on' : ''), !hdr.possess) +
       btn('CRY', 'Espace', '📣 Cri', '', 'big', !hdr.possess) +
       btn('FOOD', 'F', `<span class="ico">${food[4]}</span>Manne`, `<small>${food[3]} mana</small>`, 'big' + (armed === 'FOOD' ? ' on' : ''), hdr.mana < food[3]) +
+      btn('RAIN', '1', `<span class="ico">${rain[4]}</span>Pluie`, `<small>${rain[3]} mana · en dieu</small>`, 'big' + (armed === 'RAIN' ? ' on' : ''), hdr.possess || hdr.mana < rain[3]) +
       (hdr.possess && ch && ch.vit && ch.vit.wing ? btn('FLY', 'A', ch.vit.z ? '🪶 Atterrir' : '🪶 Décoller') : '') +
-      (hdr.possess && ch ? (ch.camp ? btn('GATHER', 'E', 'Récolter') + btn('STASH', 'G', 'Déposer') + btn('EAT', 'H', 'Manger') + btn('HEAL', 'Y', '✚ Soigner')
-                                   : btn('STASH', 'G', '⛺ Construire le camp')) : '') +
+      (hdr.possess && ch ? btn('GATHER', 'E', 'Récolter', hdr.hint ? `<small>${esc(hdr.hint)}</small>` : '') +
+                           (ch.camp ? btn('STASH', 'G', 'Déposer') + btn('EAT', 'H', 'Manger') + btn('HEAL', 'Y', '✚ Soigner')
+                                    : btn('STASH', 'G', '⛺ Construire le camp')) +
+                           (ch.near ? ch.items.map((it, k) => it[3] ? btn('CRAFT ' + it[0], 5 + k, esc(it[1])) : '').join('') : '') : '') +
       (hdr.mating ? btn('UNFOLLOW', 'Échap', 'Annuler') : '')
     : hdr.possess
     ? btn('POSSESS', 'I', '✦ Mode Dieu') + btn('MATE', 'U', hdr.choosing ? 'Clique un partenaire' : '♥ S\'accoupler', '', hdr.choosing ? 'on' : '') +
@@ -225,7 +224,7 @@ $('ph-bar').onclick = ev => {
 };
 // Aperçu au sol du pouvoir armé : un cercle de la taille de sa zone d'effet, sous la souris
 function aim() {
-  const el = $('aim'), c = armed || (document.body.classList.contains('panels') && RADIUS[tool] !== undefined ? tool : null);
+  const el = $('aim'), c = armed;
   if (!c || !mouse || !hdr || hdr.possess) { el.style.display = 'none'; return; }
   const r = cv.getBoundingClientRect(), d = 2 * RADIUS[c] * hdr.w / hdr.vw * r.width / hdr.w;
   Object.assign(el.style, {display: 'block', width: d + 'px', height: d + 'px', left: mouse.clientX + 'px', top: mouse.clientY + 'px'});
@@ -269,11 +268,11 @@ function character() {
   const used = Object.values(c.carry).reduce((a, b) => a + b, 0);
   if (c.vit) {
     const e = c.vit.energy / c.vit.energy_max * 100, w = c.vit.water;
-    $('energy').firstChild.style.width = e + '%'; $('energy').classList.toggle('low', c.vit.energy < 25);
+    $('energy').firstChild.style.width = e + '%'; $('energy').classList.toggle('low', hungry());
     $('water').firstChild.style.width = w + '%'; $('water').classList.toggle('low', w < 25);
     $('vit-text').textContent = `énergie ${c.vit.energy} · eau ${w} % · PV ${c.vit.hp}/${c.vit.hp_max}` +
       (c.vit.z ? ` · en vol, altitude ${c.vit.z} %` : '') + (c.vit.sick ? ' · malade' : '') +
-      (c.vit.energy < 25 ? ' · affamée : mange (H) ou broute' : '') + (w < 25 ? ' · assoiffée : rejoins l\'eau' : '');
+      (hungry() ? ' · affamée : mange (H) ou broute' : '') + (w < 25 ? ' · assoiffée : rejoins l\'eau' : '');
   }
   $('bag-bar').firstChild.style.width = Math.min(100, used / c.cap * 100) + '%';
   $('bag-bar').classList.toggle('full', used >= c.cap);
@@ -311,10 +310,19 @@ function floats() {
 }
 
 // ── Infobulle au survol d'une créature
+// Ce que fera le clic gauche sur la créature survolée (le serveur vise la même créature pour l'infobulle et pour le clic)
+function clickHint(h) {
+  if (h[0].startsWith('Œuf')) return '';
+  if (armed) return 'lancer ' + POWERS.find(p => p[0] === armed)[2] + ' ici';
+  if (!hdr.possess) return h.includes('de ta lignée') ? 'l\'incarner' : 'la suivre';
+  if (h[0].endsWith('(toi)')) return '';
+  return hdr.choosing ? 'choisir ce partenaire' : 'la rejoindre : accouplement si compatible, sinon poursuite';
+}
 function tooltip() {
   const tip = $('tip');
   if (!hdr.hover || !mouse || drag) { tip.style.display = 'none'; return; }
-  tip.innerHTML = `<b>${esc(hdr.hover[0])}</b><br>` + hdr.hover.slice(1).map(esc).join('<br>');
+  const h = hdr.hover, act = clickHint(h);
+  tip.innerHTML = `<b>${esc(h[0])}</b><br>` + h.slice(1).map(esc).join('<br>') + (act ? `<br><kbd>clic</kbd> ${act}` : '');
   tip.style.display = 'block';
   tip.style.left = Math.min(mouse.clientX + 16, innerWidth - tip.offsetWidth - 8) + 'px';
   tip.style.top = Math.min(mouse.clientY + 16, innerHeight - tip.offsetHeight - 8) + 'px';
@@ -371,27 +379,27 @@ function world(ev) {
 }
 cv.oncontextmenu = ev => ev.preventDefault();
 cv.onmousedown = ev => { if (ev.button === 0 || ev.button === 2) drag = {x: ev.clientX, y: ev.clientY, moved: false, button: ev.button}; };
+function hover() { if (hdr && mouse && !drag && performance.now() - lastHover > 120) { lastHover = performance.now(); send('HOVER ' + world(mouse).join(' ')); } }
 cv.onmousemove = ev => {
-  mouse = ev; aim();
-  if (hdr && !drag && performance.now() - lastHover > 120) { lastHover = performance.now(); send('HOVER ' + world(ev).join(' ')); }
-  if (!drag || !hdr || isChar()) return;
+  mouse = ev; aim(); hover();
+  if (!drag || !hdr) return;
   const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y; if (!drag.moved && Math.hypot(dx, dy) < 5) return;
   const k = hdr.vw / cv.getBoundingClientRect().width; send(`PAN ${(-dx * k).toFixed(2)} ${(-dy * k).toFixed(2)}`);
   Object.assign(drag, {x: ev.clientX, y: ev.clientY, moved: true});
 };
 cv.onmouseup = ev => {
   const d = drag; drag = null;
+  if (d && d.moved && isChar()) send('RECENTER');
   if (!d || d.moved || !hdr) return;
   const at = world(ev).join(' ');
-  if (d.button === 2) { if (armed) arm(null); else send('SWITCH ' + at); return; }   // clic droit : annule le pouvoir armé, sinon
-                                                                                      // incarne ce membre de ta lignée (dans le vide : dieu)
+  if (d.button === 2) { if (armed) arm(null); else send('CANCEL'); return; }   // clic droit : annule le pouvoir armé, sinon la
+                                                                                // marche ou l'accouplement en cours ; jamais plus
   if (isChar()) send('CLICK ' + at);
   else if (armed) { send(`${armed} ${at}`); arm(null); }
-  else if (document.body.classList.contains('panels') && tool !== 'FOLLOWAT') send(`${tool} ${at}`);
   else send('CLICK ' + at);
 };
-cv.onmouseleave = () => { drag = null; mouse = null; $('tip').style.display = 'none'; aim(); };
-cv.onwheel = ev => { ev.preventDefault(); send('ZOOM ' + (ev.deltaY > 0 ? 1.15 : 0.87)); };
+cv.onmouseleave = () => { if (drag && drag.moved && isChar()) send('RECENTER'); drag = null; mouse = null; send('HOVER nan nan'); $('tip').style.display = 'none'; aim(); };
+cv.onwheel = ev => { ev.preventDefault(); if (hdr) send(`ZOOM ${ev.deltaY > 0 ? 1.15 : 0.87} ${world(ev).join(' ')}`); };
 
 // ── Clavier
 const ARROWS = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]};
