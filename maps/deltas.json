@@ -1,0 +1,6 @@
+{
+  "name": "Deltas",
+  "description": "Un monde froid de toundra et de hautes montagnes, entaillé par trois grandes vallées fluviales qui s'ouvrent en deltas fertiles sur une mer intérieure.",
+  "scenario_default": "Ère glaciaire",
+  "modifiers": {"mutation": 1.0, "fertility": 1.25, "weather": 1.0, "population": 0.9}
+}

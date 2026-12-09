@@ -1,0 +1,6 @@
+{
+  "name": "Caldeira",
+  "description": "Un immense cratère fertile, abrité par un anneau de montagnes percé de trois canyons. Les départs sont dehors, dans les terres hostiles : il faut trouver le chemin.",
+  "scenario_default": "Grande sécheresse",
+  "modifiers": {"mutation": 1.0, "fertility": 1.15, "weather": 0.8, "population": 0.8}
+}

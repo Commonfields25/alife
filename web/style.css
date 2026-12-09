@@ -1,0 +1,162 @@
+html, body { margin: 0; height: 100%; background: #050506; color: #d8dbe2; font: 13px/1.35 system-ui, sans-serif; overflow: hidden; }
+#view { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); image-rendering: pixelated; cursor: crosshair; }
+body.is-char #view { cursor: pointer; }
+/* Vignette sombre sur les bords : le regard va au centre, à la survie */
+#vignette { position: absolute; inset: 0; pointer-events: none; z-index: 1;
+            background: radial-gradient(ellipse at center, transparent 50%, #00000055 72%, #000000c0 100%); }
+/* Aperçu au sol du pouvoir armé */
+#aim { position: absolute; display: none; pointer-events: none; z-index: 2; transform: translate(-50%, -50%); border-radius: 50%;
+       border: 2px dashed #b8d4ffcc; background: #8fb4ff1f; box-shadow: 0 0 12px #8fb4ff55; }
+#aim.harm { border-color: #ff9a6acc; background: #ff7a4a1f; box-shadow: 0 0 12px #ff7a4a55; }
+#hud, #phud, #floats, #tip, .panel { z-index: 3; }
+.panel { position: absolute; background: #000000a6; border: 1px solid #ffffff1a; border-radius: 6px; padding: 6px 9px; backdrop-filter: blur(4px); }
+h3 { margin: 8px 0 4px; font-size: 11px; color: #8a93a8; text-transform: uppercase; letter-spacing: .05em; }
+h3:first-child { margin-top: 2px; }
+button { background: #1c2230; color: #cdd6f4; border: 1px solid #333c50; border-radius: 5px; padding: 3px 8px; font: inherit; cursor: pointer; }
+button:hover:not(:disabled) { background: #263044; }
+button:disabled { opacity: .4; cursor: not-allowed; }
+button.on { background: #3a5a94; border-color: #6c9cff; }
+button small { color: #8a93a8; margin-left: 3px; }
+button.link { background: none; border: none; color: #8a93a8; padding: 0; font-size: 11px; text-decoration: underline; }
+kbd { font: 10px ui-monospace, monospace; background: #0b0d12; border: 1px solid #333c50; border-radius: 3px; padding: 0 3px; margin-left: 4px; color: #8a93a8; }
+.dim { color: #8a93a8; }
+.row { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.num { float: right; color: #8a93a8; }
+.sw { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; }
+.sep { display: inline-block; width: 1px; height: 18px; background: #333c50; margin: 0 4px; vertical-align: middle; }
+
+/* Vue épurée par défaut, comme dans le terminal : le monde, une ligne d'état et les touches. J affiche les panneaux. */
+body:not(.panels) #top, body:not(.panels) #mode, body:not(.panels) #left, body:not(.panels) #right,
+body:not(.panels) #bar, body:not(.panels) #menu { display: none !important; }
+body.panels #hud { display: none; }
+/* HUD : bandeau noir translucide, fin, texte clair ; il se fond dans la scène */
+#hud { position: absolute; left: 0; right: 0; bottom: 0; padding: 5px 14px 6px; background: linear-gradient(#00000000, #000000b3 40%);
+       font: 13px/1.55 system-ui, sans-serif; white-space: pre; overflow: hidden; letter-spacing: .01em; }
+#hud-1 { color: #e9dcc0; overflow: hidden; text-overflow: ellipsis; }
+#hud-2 { color: #8d8f96; overflow: hidden; text-overflow: ellipsis; font-size: 12px; }
+#hud b { color: #f2f2f2; font-weight: 600; letter-spacing: .08em; }
+#hud .k { color: #e4e4e8; border: 1px solid #ffffff2e; border-radius: 3px; padding: 0 4px; font-size: 11px; }
+#hud .ok { color: #9fd8a8; } #hud .low { color: #ff8f7a; }
+body:not(.panels) #guide { top: 8px; padding: 4px 10px; }
+body:not(.panels) #guide #guide-step, body:not(.panels) #guide #guide-bar { display: none; }
+body:not(.panels) #guide #guide-text { font-size: 14px; margin: 0; }
+body:not(.panels) #guide-skip { display: none; }
+
+/* Les éléments propres à un mode n'apparaissent que dans ce mode */
+body:not(.is-char) .char, body.is-char .god { display: none !important; }
+
+#top { top: 6px; left: 6px; right: 370px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #a9b1c6; font-size: 12px; }
+
+/* Badge de mode */
+#mode { top: 6px; right: 6px; width: 340px; box-sizing: border-box; display: flex; align-items: center; gap: 8px; }
+#mode-name { font-weight: 700; letter-spacing: .04em; padding: 2px 8px; border-radius: 4px; background: #2a4a8a; color: #dbe6ff; }
+body.is-char #mode-name { background: #8a4a1e; color: #ffe2c8; }
+#mode-who { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; }
+#mode-switch { font-weight: 600; }
+
+/* Parcours guidé */
+#guide { top: 44px; left: 50%; transform: translateX(-50%); width: min(560px, 60vw); text-align: center; border-color: #3d6b52; }
+#guide-step { font-size: 11px; color: #78e6a0; text-transform: uppercase; letter-spacing: .06em; }
+#guide-text { font-size: 15px; font-weight: 600; margin: 3px 0 6px; }
+#guide-bar { height: 4px; background: #1c2230; border-radius: 2px; overflow: hidden; margin-bottom: 3px; }
+#guide-bar i { display: block; height: 100%; background: #78e6a0; transition: width .4s; }
+#guide.done { animation: pulse .9s; }
+@keyframes pulse { 0% { box-shadow: 0 0 0 0 #78e6a0aa; } 100% { box-shadow: 0 0 0 14px #78e6a000; } }
+
+#left { top: 44px; left: 6px; width: 250px; max-height: 58%; overflow: auto; }
+#right { top: 52px; right: 6px; width: 340px; box-sizing: border-box; max-height: calc(100% - 120px); overflow: auto; }
+#msg { color: #78e6a0; min-height: 1.35em; }
+#chal { margin-top: 4px; }
+#follow { color: #ffe65a; }
+#brain { margin-top: 6px; }
+
+/* Personnage */
+#bag-bar, #mana { display: inline-block; width: 110px; height: 10px; background: #1c2230; border: 1px solid #333c50; border-radius: 5px; overflow: hidden; vertical-align: middle; }
+#bag-bar { display: block; width: 100%; margin-bottom: 4px; }
+#bag-bar i, #mana i { display: block; height: 100%; background: #6c9cff; transition: width .3s; }
+#bag-bar.full i { background: #e8a33c; }
+.gauge { height: 8px; background: #1c2230; border: 1px solid #333c50; border-radius: 4px; overflow: hidden; margin-bottom: 3px; }
+.gauge i { display: block; height: 100%; background: #e8c33c; transition: width .3s; }
+.gauge.water i { background: #4aa3e8; }
+.gauge.low i { background: #e85a5a; animation: blink 1s infinite; }
+@keyframes blink { 50% { opacity: .45; } }
+.item { display: flex; align-items: center; gap: 6px; margin: 3px 0; }
+.item button { min-width: 108px; text-align: left; }
+.item .cost { font-size: 12px; }
+.item .cost .ok { color: #78e6a0; } .item .cost .ko { color: #ff8a8a; }
+.mana-label { margin-right: 4px; }
+
+/* Barre du bas */
+#bar { bottom: 6px; left: 6px; right: 6px; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+#bar .spacer { flex: 1; }
+#bar > span { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+button.big { padding: 6px 12px; font-weight: 600; }
+#gather.ready { border-color: #78e6a0; }
+#hint { color: #78e6a0; }
+
+/* Menu Partie */
+#menu { bottom: 52px; right: 6px; width: 250px; display: none; flex-direction: column; gap: 4px; }
+#menu.open { display: flex; }
+#menu button { text-align: left; display: flex; justify-content: space-between; }
+#menu hr { border: none; border-top: 1px solid #2a3040; margin: 3px 0; width: 100%; }
+#menu label { display: flex; align-items: center; gap: 6px; }
+#mapcard { display: flex; flex-direction: column; gap: 2px; padding: 4px 0; }
+#map-thumb { width: 100%; image-rendering: pixelated; border: 1px solid #556070; }       /* pixels nets, sans lissage */
+#map-dice { height: 60px; display: flex; align-items: center; justify-content: center; border: 1px dashed #556070;
+            color: #9aa4b4; font-size: 13px; }
+input { background: #1c2230; color: #cdd6f4; border: 1px solid #333c50; border-radius: 4px; padding: 3px 6px; font: inherit; flex: 1; min-width: 0; }
+#help { top: 120px; left: 50%; transform: translateX(-50%); max-width: 600px; display: none; white-space: pre-line; z-index: 5; }
+
+/* Textes flottants et infobulle */
+#floats { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.float { position: absolute; transform: translate(-50%, -100%); font-weight: 700; font-size: 15px; white-space: nowrap;
+         text-shadow: 0 1px 0 #000, 0 0 4px #000; animation: rise 1.6s ease-out forwards; }
+.mark { position: absolute; transform: translate(0, -100%); font-weight: 700; font-size: 13px; white-space: nowrap;
+        text-shadow: 0 1px 0 #000, 0 0 4px #000; }
+@keyframes rise { 0% { opacity: 0; margin-top: 0; } 12% { opacity: 1; } 70% { opacity: 1; } 100% { opacity: 0; margin-top: -42px; } }
+#tip { display: none; pointer-events: none; font-size: 12px; z-index: 4; max-width: 260px; }
+#tip b { color: #ffe65a; }
+
+/* Partie (--partie) : HUD de jeu, à la place des lignes de texte */
+/* La barre d'actions est là dans la vue épurée ; chiffres et bandeau d'alerte seulement en partie */
+body.panels #phud, body:not(.partie) #ph-stats, body:not(.partie) #ph-alert { display: none !important; }
+body.partie #guide, body.partie #hud-2 { display: none !important; }
+#ph-stats { position: absolute; top: 8px; left: 10px; display: flex; gap: 18px; pointer-events: none;
+            text-shadow: 0 1px 0 #000, 0 0 6px #000; }
+#ph-stats div { display: flex; flex-direction: column; align-items: flex-start; }
+#ph-stats b { font: 300 26px/1 system-ui, sans-serif; color: #f2efe8; font-variant-numeric: tabular-nums; }
+#ph-stats span { font-size: 10px; color: #9a9890; text-transform: uppercase; letter-spacing: .12em; }
+#ph-alert { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); min-width: 340px; max-width: 70vw; display: none;
+            padding: 6px 14px 7px; border-radius: 6px; background: #000000b3; border: 1px solid #3d6b52; text-align: center; }
+#ph-alert.on { display: block; }
+#ph-alert.annonce { border-color: #e8a33c; animation: pulse-warn 1s infinite; }
+#ph-alert.crise { border-color: #e85a5a; }
+#ph-alert.fin { border-color: #6c9cff; }
+#ph-alert-text { font-size: 16px; font-weight: 700; }
+#ph-alert.crise #ph-alert-text { color: #ff9a9a; } #ph-alert.annonce #ph-alert-text { color: #ffd27a; }
+#ph-alert.guide #ph-alert-text { color: #9af0be; }
+#ph-alert-bar { height: 5px; margin-top: 5px; background: #1c2230; border-radius: 3px; overflow: hidden; }
+#ph-alert-bar i { display: block; height: 100%; background: #78e6a0; transition: width .3s; }
+#ph-alert.crise #ph-alert-bar i { background: #e85a5a; } #ph-alert.annonce #ph-alert-bar i { background: #e8a33c; }
+@keyframes pulse-warn { 50% { box-shadow: 0 0 14px #e8a33c88; } }
+#ph-bar { position: absolute; bottom: 40px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; align-items: center; }
+body:not(.partie) #ph-bar { bottom: 52px; }
+#ph-bar button { display: flex; flex-direction: column; align-items: center; min-width: 70px; padding: 5px 9px; font-weight: 500;
+                 background: #000000a6; border: 1px solid #ffffff22; border-radius: 6px; color: #e4e2dc; backdrop-filter: blur(4px); }
+#ph-bar button:hover:not(:disabled) { background: #1a1a1fcc; border-color: #ffffff55; }
+#ph-bar button.big { min-width: 104px; padding: 9px 14px; font-size: 15px; font-weight: 600; }
+#ph-bar button.on { background: #2a3a5acc; border-color: #9cc0ff; box-shadow: 0 0 10px #6c9cff55; }
+#ph-bar button kbd { margin: 0 0 3px; font-size: 11px; color: #f4f4f4; padding: 0 5px; background: none; border-color: #ffffff30; }
+#ph-bar button small { margin: 2px 0 0; font-size: 10px; color: #8fb4ff; }
+#ph-bar .ico { font-size: 16px; display: block; line-height: 1.1; }
+#ph-bar .mana { width: 110px; height: 6px; background: #ffffff14; border-radius: 3px; overflow: hidden; }
+#ph-bar .mana i { display: block; height: 100%; background: linear-gradient(90deg, #5a7fd6, #b8d4ff); box-shadow: 0 0 8px #8fb4ff; }
+
+/* Écran de mort */
+#death { display: none; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 400px; padding: 16px 20px; z-index: 10; border-color: #8a3030; }
+#death.open { display: block; }
+#death h2 { margin: 0 0 8px; font-size: 18px; color: #ff9a9a; }
+#death p { margin: 5px 0; }
+#death-options { display: flex; flex-direction: column; gap: 5px; margin: 12px 0 8px; }
+#death-options button { text-align: left; padding: 6px 10px; }
+#death-options button.mine { border-color: #e8a33c; }

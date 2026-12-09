@@ -1,0 +1,15 @@
+{
+  "name": "A-Life",
+  "image": "mcr.microsoft.com/devcontainers/python:3.12",
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": {},
+    "ghcr.io/anthropics/devcontainer-features/claude-code:1.0": {}
+  },
+  "runArgs": ["--gpus", "all"],
+  "forwardPorts": [8766],
+  "portsAttributes": { "8766": { "label": "A-Life (client web)" } },
+  "postCreateCommand": "pip install --upgrade pip && pip install torch --index-url https://download.pytorch.org/whl/cu130 && pip install websockets numpy pyflakes && python -c \"import torch; print('CUDA :', torch.cuda.is_available())\"",
+  "remoteUser": "vscode",
+  "mounts": ["source=alife-claude-config-${devcontainerId},target=/home/vscode/.claude,type=volume"],
+  "containerEnv": { "CLAUDE_CONFIG_DIR": "/home/vscode/.claude" }
+}

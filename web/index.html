@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>A-Life</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css"></head><body>
+<canvas id="view"></canvas>
+<div id="vignette"></div>
+<div id="aim"></div>
+<div id="hud"><div id="hud-1"></div><div id="hud-2"></div></div>
+<div id="floats"></div>
+<!-- Partie (--partie) : 4 chiffres en haut à gauche, un bandeau d'alerte en haut au centre, des boutons en bas -->
+<div id="phud">
+  <div id="ph-stats"></div>
+  <div id="ph-alert"><div id="ph-alert-text"></div><div id="ph-alert-bar"><i></i></div></div>
+  <div id="ph-bar"></div>
+</div>
+<div id="tip" class="panel"></div>
+
+<div id="top" class="panel">Connexion…</div>
+<div id="mode" class="panel"><span id="mode-name"></span><span id="mode-who" class="dim"></span>
+  <button id="mode-switch" data-c="POSSESS" title="Touche I"></button></div>
+<div id="guide" class="panel"><div id="guide-step"></div><div id="guide-text"></div>
+  <div id="guide-bar"><i></i></div><button id="guide-skip" class="link" data-c="TUTO SKIP">masquer le guide</button></div>
+
+<div id="left" class="panel">
+  <h3>Joueurs</h3><div id="players"></div>
+  <h3>Espèces vivantes <span id="nsp" class="dim"></span></h3><div id="species"></div>
+  <h3>Populations</h3><canvas id="hist" width="234" height="60"></canvas>
+</div>
+
+<div id="right" class="panel">
+  <div id="msg"></div>
+  <section class="god">
+    <div id="chal" class="dim"></div>
+    <h3>Créature suivie</h3><div id="follow" class="dim">Clique sur une créature pour la suivre.</div>
+    <canvas id="brain" width="234" height="150"></canvas>
+  </section>
+  <section class="char">
+    <h3>Survie</h3><div class="gauge" id="energy"><i></i></div><div class="gauge water" id="water"><i></i></div>
+    <div id="vit-text" class="dim"></div>
+    <h3>Sac</h3><div id="bag"><div id="bag-bar"><i></i></div><div id="bag-list"></div></div>
+    <h3>Camp</h3><div id="camp"></div>
+    <h3>Fabriquer <span class="dim">(au camp)</span></h3><div id="items"></div>
+  </section>
+</div>
+
+<div id="bar" class="panel">
+  <span class="god">
+    <span id="tools"></span>
+    <span class="sep"></span><span class="mana-label">Mana</span><span id="mana"><i></i></span>
+  </span>
+  <span class="char">
+    <button class="big" id="gather" data-c="GATHER" title="Touche E">Récolter <kbd>E</kbd><small id="hint"></small></button>
+    <button class="big" data-c="STASH" title="Touche G">Camp / stocker <kbd>G</kbd></button>
+    <button class="big" data-c="EAT" title="Touche H">Manger <kbd>H</kbd></button>
+    <span class="dim">Flèches : tourner et avancer</span>
+  </span>
+  <span class="spacer"></span>
+  <button data-c="PAUSE" title="Espace">⏯</button><button data-c="SLOWER" title="Touche −">−</button><button data-c="FASTER" title="Touche +">+</button>
+  <span id="tag" class="dim"></span>
+  <button id="menu-btn">⚙ Partie</button>
+</div>
+
+<div id="menu" class="panel">
+  <button data-c="WARP">Warp 3 s <kbd>T</kbd></button>
+  <button data-c="SPONSOR">Parrainer la créature suivie <kbd>B</kbd></button>
+  <button data-c="MAP">Minicarte <kbd>C</kbd></button>
+  <hr>
+  <button data-c="SAVE">Sauvegarder <kbd>S</kbd></button>
+  <button data-c="LOAD">Charger <kbd>L</kbd></button>
+  <button data-c="SCENARIO">Scénario suivant <kbd>N</kbd></button>
+  <div id="mapcard"><img id="map-thumb" alt="aperçu de la carte"><div id="map-dice">⚄ genèse au hasard</div>
+    <b id="map-name"></b><small id="map-desc" class="dim"></small><small id="map-mods"></small></div>
+  <button data-c="NEXTMAP">Carte suivante <kbd>O</kbd></button>
+  <button data-c="TIMELAPSE">Timelapse <kbd>V</kbd></button>
+  <button data-c="RESET">Nouveau monde <kbd>R</kbd></button>
+  <hr>
+  <label>Pseudo <input id="name" maxlength="16" placeholder="Ton pseudo"></label>
+  <button id="help-btn">Aide et raccourcis</button>
+</div>
+<div id="help" class="panel"></div>
+
+<div id="death" class="panel">
+  <h2>Ta créature est morte</h2>
+  <p id="death-cause"></p>
+  <p id="death-lost"></p>
+  <p id="death-kept"></p>
+  <div id="death-options"></div>
+  <button id="death-stay" data-c="DISMISS">Rester dieu</button>
+</div>
+
+<script src="app.js"></script></body></html>

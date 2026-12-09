@@ -1,0 +1,5 @@
+{
+  "name": "Continent",
+  "description": "La carte principale : une vallée tempérée au centre, la toundra au nord, les déserts au sud et un archipel à l'est.",
+  "modifiers": {"mutation": 1.0, "fertility": 1.0, "weather": 1.0, "population": 1.0}
+}

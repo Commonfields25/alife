@@ -1,0 +1,5 @@
+{
+  "name": "Archipel",
+  "description": "Une grande île tempérée entourée d'îles volcaniques, d'atolls au sud et d'îles gelées au nord. Quelques ponts de terre étroits ; la nage reste possible mais coûteuse. Les populations isolées divergent vite.",
+  "modifiers": {"mutation": 1.3, "fertility": 1.0, "weather": 1.2, "population": 0.7}
+}
