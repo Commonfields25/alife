@@ -303,10 +303,61 @@ def _gore_table():
     for u in (-1, 0, 1):
         put(DEATH_PRED, 3, u, 0, (150, 20, 26), (70, 30, 28), 1.0, 0.0, 0.5)    # ventre ouvert
     skeleton(DEATH_PRED, 0.5)
-    # Épuisement (faim, soif, froid, maladie) : chute sur place, rien n'est projeté ; amaigrie, desséchée, puis squelette
-    body(DEATH_EXHAUST, 3, 1, (106, 94, 78), (90, 80, 66), 0.0, 0.33)
-    body(DEATH_EXHAUST, 3, 1, (74, 64, 52), (62, 54, 44), 0.33, 0.6)
-    skeleton(DEATH_EXHAUST, 0.6)
+    # Faim : chute sur place, rien n'est projeté ; amaigrie, les côtes percent la peau, puis squelette
+    body(DEATH_HUNGER, 3, 1, (106, 94, 78), (90, 80, 66), 0.0, 0.33)
+    body(DEATH_HUNGER, 3, 1, (74, 64, 52), (62, 54, 44), 0.33, 0.6)
+    for u in (-1, 1):
+        put(DEATH_HUNGER, 3, u, 0, bone, old_bone, 0.7, 0.0, 0.6)
+    skeleton(DEATH_HUNGER, 0.6)
+    # Soif : sol craquelé en étoile, corps ratatiné et tanné qui se momifie (squelette tardif), langue noire pendante
+    for a in (0.4, 1.5, 2.6, 3.7, 4.9, 5.8):
+        for r in (3, 4, 5, 6):
+            put(DEATH_THIRST, 0, r * math.cos(a + 0.12 * r), r * math.sin(a + 0.12 * r), (150, 132, 100), (128, 114, 90), 0.5, p=0.8)
+    body(DEATH_THIRST, 2, 1, (128, 96, 62), (100, 78, 54), 0.0, 0.85)
+    put(DEATH_THIRST, 3, 3, 0, (40, 22, 24), (34, 26, 24), 1.0, 0.0, 0.85)
+    put(DEATH_THIRST, 3, 4, 0, (40, 22, 24), (34, 26, 24), 0.8, 0.0, 0.85)
+    skeleton(DEATH_THIRST, 0.85)
+    # Froid : gelée d'un bloc, intacte jusqu'au bout (ni pourriture ni squelette) ; givre autour, éclats de glace,
+    # extrémités noircies par les engelures
+    for _ in range(18):
+        a, r = rnd() * math.tau, 2.5 + 3 * rnd()
+        put(DEATH_COLD, 0, r * math.cos(a), 0.7 * r * math.sin(a), (200, 220, 235), (170, 190, 205), 0.6, p=0.8)
+    body(DEATH_COLD, 3, 2, (112, 132, 156), (140, 162, 184), 0.0, 1.0)
+    for u, v in ((-2, 1), (0, -1), (2, 0), (1, 1)):
+        put(DEATH_COLD, 3, u, v, (235, 245, 255), (210, 225, 240), 0.9)
+    for u, v in ((-3, 0), (3, 0), (-2, -2), (2, 2)):
+        put(DEATH_COLD, 3, u, v, (40, 36, 48), (52, 50, 62), 1.0)
+    # Maladie : flaque de bile devant la gueule, corps gonflé et verdâtre couvert de pustules, qui crève au tiers du temps
+    # (éclaboussures sombres tout autour), puis squelette verdi
+    for _ in range(14):
+        u = 4 + 4 * rnd()
+        put(DEATH_SICK, 0, u, (rnd() - 0.5) * 3, (124, 132, 40), (70, 72, 36), 0.8, delay=1.5 * (u - 4), p=0.85)
+    body(DEATH_SICK, 3, 2, (98, 112, 70), (70, 76, 54), 0.0, 0.33)
+    body(DEATH_SICK, 3, 1, (80, 60, 52), (62, 56, 46), 0.33, 0.6)
+    for u, v in ((-2, 1), (-1, -1), (0, 1), (1, 0), (2, -1)):
+        put(DEATH_SICK, 3, u, v, (136, 50, 112), (72, 40, 60), 1.0, 0.0, 0.33)
+    put(DEATH_SICK, 3, 4, 0, (90, 10, 20), (50, 26, 26), 1.0, 0.0, 0.6)             # sang noir à la gueule
+    for _ in range(16):
+        a, r = rnd() * math.tau, 2.5 + 3 * rnd()
+        put(DEATH_SICK, 1, r * math.cos(a), r * math.sin(a), (104, 44, 52) if rnd() < 0.5 else (96, 110, 50), (58, 44, 36),
+            0.85, 0.33, 1.0, p=0.8)
+    skeleton(DEATH_SICK, 0.6, (150, 160, 120), (124, 128, 104))
+    # Noyade : corps gonflé et blême qui flotte, ronds dans l'eau et bulles, puis il coule (pas de squelette)
+    for a in range(0, 360, 20):
+        for r, t0, t1 in ((4.5, 0.0, 0.2), (6.0, 0.1, 0.35)):
+            put(DEATH_DROWN, 0, r * math.cos(math.radians(a)), 0.7 * r * math.sin(math.radians(a)), (160, 190, 210), (160, 190, 210), 0.35, t0, t1)
+    body(DEATH_DROWN, 3, 2, (118, 128, 134), (70, 92, 108), 0.0, 0.7)
+    for u, v in ((4, 1), (5, -1), (4, -2)):
+        put(DEATH_DROWN, 3, u, v, (210, 230, 240), (210, 230, 240), 0.8, 0.0, 0.3)
+    # Œuf mangé : jaune répandu, filet de sang dans le sens du prédateur, éclats de coquille
+    for u in range(-1, 2):
+        for v in range(-1, 2):
+            put(DEATH_EGG, 0, u, v, (204, 152, 40), (118, 92, 44), 0.85, p=0.9)
+    for u in (2, 3, 4):
+        put(DEATH_EGG, 0, u, 0, blood, old_blood, 0.7, delay=2.0 * u, p=0.8)
+    for _ in range(7):
+        a, r = (rnd() - 0.5) * math.pi * 1.4, 1.5 + 2.5 * rnd()
+        put(DEATH_EGG, 3, r * math.cos(a), r * math.sin(a), (222, 216, 198), (170, 166, 152), 1.0, delay=1.5 * r)
     # Feu : cendres autour, corps calciné aux braises, squelette noirci
     for _ in range(14):
         a, r = rnd() * math.tau, 3 + 2.5 * rnd()

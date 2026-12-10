@@ -687,7 +687,8 @@ def selftest(args, device):
 
 def gore_checks(w, v):
     """Traces de mort : la simulation note la cause (prédation et son sens, épuisement, feu, vieillesse, météore) ;
-    le rendu projette le sang dans le sens du prédateur, et rien autour d'une mort d'épuisement."""
+    le rendu projette le sang dans le sens du prédateur, et rien autour d'une mort de faim. Les morts d'épuisement sont
+    distinguées (noyade, maladie, froid, soif, faim) et chaque cause a un dessin différent des autres."""
     land = ((w.biome != LAC) & (w.biome != MONTAGNE)).nonzero().squeeze(1)
     k = int(land[len(land) // 2])
     x, y = (float(w.cell_x[k]) // HUNT) * HUNT + HUNT / 2, (float(w.cell_y[k]) // HUNT) * HUNT + HUNT / 2   # centre d'une cellule de chasse
@@ -708,7 +709,7 @@ def gore_checks(w, v):
     w.energy[a], w.hp[b] = -1.0, -1.0                           # épuisement ; PV à zéro sans morsure = le feu
     w.step()
     cell = lambda j: int(w._cell(w.pos[j:j + 1]))
-    assert int(w.gore_kind[cell(a)]) == DEATH_EXHAUST and int(w.gore_kind[cell(b)]) == DEATH_FIRE
+    assert int(w.gore_kind[cell(a)]) == DEATH_HUNGER and int(w.death_cause[a]) == DEATH_HUNGER and int(w.gore_kind[cell(b)]) == DEATH_FIRE
     assert int(w.gore_kind[cell(prey)]) == DEATH_PRED and abs(float(w.gore_dir[cell(prey)])) < 0.3, float(w.gore_dir[cell(prey)])
     # Rendu : 4 pixels par unité, sur une image vierge, 30 pas plus tard (les projections ont eu le temps de partir)
     w.gore_t[w.gore_kind > 0] -= 30
@@ -745,6 +746,43 @@ def gore_checks(w, v):
     w.pos[group], w.hp[group] = torch.tensor([x, y], device=w.dev), 50.0
     w.event("METEOR", x, y)
     assert int(w.gore_kind[cell(int(group[0]))]) == DEATH_METEOR
+    # Énergie nulle : une seule cause, dans l'ordre noyade, maladie, froid (blizzard), soif, faim
+    dry = int(((w.biome != LAC) & ~w.near_water & ~w.raining).nonzero().squeeze(1)[0])
+    wet = int((w.biome == LAC).nonzero().squeeze(1)[0])
+    four = (w.alive & (w.egg == 0)).nonzero().squeeze(1)[:4].tolist()
+    assert len(four) == 4
+    thirsty, sick, cold, drowned = four
+    for n, j in enumerate(four):
+        k2 = wet if j == drowned else dry
+        w.pos[j] = torch.tensor([float(w.cell_x[k2]) + 0.5, float(w.cell_y[k2]) + 0.5], device=w.dev)
+        w.controls[j] = [0.0, 0.0, 10]
+        w.energy[j], w.hp[j], w.water[j], w.z[j], w.wing[j], w.sick[j], w.age[j] = -50.0, HP_PER_SIZE, 1.0, 0.0, 0.0, False, 0
+    w.water[thirsty], w.sick[sick] = 0.0, True
+    for j, want in ((thirsty, DEATH_THIRST), (sick, DEATH_SICK), (cold, DEATH_COLD), (drowned, DEATH_DROWN)):
+        keep = {q: w.energy[q].clone() for q in four}           # une à la fois : elles partagent la cellule sèche
+        w.energy[[q for q in four if q != j]] = 80.0
+        w.storm = (float(w.pos[j, 0]), float(w.pos[j, 1]), 3.0, w.step_count + 5) if j == cold else None
+        w.step()
+        assert not bool(w.alive[j]) and int(w.death_cause[j]) == want == int(w.gore_kind[cell(j)]), (want, int(w.death_cause[j]))
+        for q in four:
+            if q != j and bool(w.alive[q]):
+                w.energy[q], w.water[q] = keep[q], 1.0 if q != thirsty else 0.0
+    w.storm = None
+    w.controls.clear()
+    # Chaque cause a son dessin : 20 pas après la mort, les images diffèrent deux à deux
+    kinds = sorted(DEATH_TEXT) + [DEATH_EGG]
+    px, py = float(w.cell_x[dry]), float(w.cell_y[dry])
+    x0, y0 = round(px * sx) - v.W // 2, round(py * sx) - v.H // 2
+    seen = []
+    for kd in kinds:
+        w._gore_reset()
+        w.gore_kind[dry], w.gore_t[dry] = kd, w.step_count - 20
+        img.zero_()
+        v._draw_gore(img, x0, y0, sx, 2)
+        assert float(img.sum()) > 0, kd
+        assert all(not torch.equal(img, other) for other in seen), kd
+        seen.append(img.clone())
+    w._gore_reset()
 
 
     # Créature incarnée : une meute de dinosaures ne la tue pas d'un coup (morsure plafonnée, puis répit) ; sauvage, si

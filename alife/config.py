@@ -142,8 +142,16 @@ ONBOARD = (("manger", "Clique sur l'herbe pour y aller et manger, jusqu'à ce qu
            ("pouvoir", "Passe en Mode Dieu (I), clique sur un pouvoir en bas, puis sur ton troupeau"))
 WAVE_SPEED = 0.5                             # Manne, Pluie : avancée du front de pousse, en unités par pas (~1 s pour 14)
 METEOR_PUSH, SCAR_STEPS = 6.0, 900           # onde de choc du météore (unités au centre) ; cratère fumant 30 s
-# Traces de mort (affichage) : cause notée par cellule, effacée au bout de GORE_STEPS pas (6 s : sang frais -> brun -> os)
-DEATH_PRED, DEATH_EXHAUST, DEATH_FIRE, DEATH_OLD, DEATH_METEOR = 1, 2, 3, 4, 5   # épuisement = faim, soif, froid, maladie
+# Traces de mort (affichage) : cause notée par cellule, effacée au bout de GORE_STEPS pas (6 s : sang frais -> brun -> os).
+# Une énergie nulle a une seule cause affichée, dans cet ordre : noyade (morte dans l'eau), maladie, froid (sous un blizzard),
+# soif (à sec), sinon faim. Un œuf mangé laisse une coquille, pas une carcasse.
+DEATH_PRED, DEATH_HUNGER, DEATH_FIRE, DEATH_OLD, DEATH_METEOR = 1, 2, 3, 4, 5
+DEATH_THIRST, DEATH_COLD, DEATH_SICK, DEATH_DROWN, DEATH_EGG = 6, 7, 8, 9, 10
+DEATH_TEXT = {DEATH_PRED: "Elle a été dévorée par un prédateur.", DEATH_HUNGER: "Elle est morte de faim.",
+              DEATH_FIRE: "Elle a brûlé dans l'incendie.", DEATH_OLD: "Elle est morte de vieillesse.",
+              DEATH_METEOR: "Elle a été vaporisée par un météore.", DEATH_THIRST: "Elle est morte de soif.",
+              DEATH_COLD: "Elle est morte de froid dans le blizzard.", DEATH_SICK: "Elle a succombé à la maladie.",
+              DEATH_DROWN: "Elle s'est noyée, à bout de forces."}
 GORE_STEPS = 180
 CRY_RADIUS, CRY_STEPS, CRY_COOLDOWN = 15.0, 45, 5.0   # cri d'alerte : portée, durée de la fuite (pas), recharge (s)
 GOTO_REACH = 1.2                           # clic sur la carte : distance à laquelle la créature incarnée est arrivée

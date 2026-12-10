@@ -945,8 +945,8 @@ class View:
     def _died(self, i, replaced):
         """La créature incarnée est morte : sac perdu, le reste demeure, et on propose des descendants."""
         w, p = self.world, self.profile
-        cause = ("Elle est morte." if replaced else "Elle a été tuée (prédateur, météore ou incendie)." if float(w.energy[i]) > 0
-                 else "Elle est morte d'épuisement (faim, soif, froid ou maladie).")
+        kind = int(w.death_cause[i])                         # notée par la simulation ; 0 : place reprise sans mort notée
+        cause = DEATH_TEXT.get(kind, "Elle est morte.")
         lost = {r: n for r, n in p.carry.items() if n}
         for r in RESOURCES:
             p.carry[r] = 0
@@ -966,7 +966,7 @@ class View:
         self.death = dict(cause=cause, lost=lost, stock={r: n for r, n in p.stock.items() if n},
                           items={n: p.items[k] for k, n, *_ in ITEMS if p.items[k]}, camp=p.camp is not None, options=options)
         self.message = "MORT : " + cause[:-1].lower().replace("elle ", "ta créature ", 1) + " ; ton sac est perdu"
-        self._log("mort", cause="vieillesse ou remplacee" if replaced else "tuee" if float(w.energy[i]) > 0 else "epuisement",
+        self._log("mort", cause=kind,
                   vie_s=self._incarn_seconds(), age=int(w.age[i]) if not replaced else -1)
         self.possess = False                                # déjà comptée : release() ne la note pas une seconde fois
         if options and options[0]["mine"]:                  # pas d'écran d'arrêt : on continue aussitôt dans sa lignée

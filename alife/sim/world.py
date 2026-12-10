@@ -442,6 +442,7 @@ class World:
         self.energy -= (self._lerp(self.k_cost) * self.size * fur_cost * bergmann * rest * torch.where(fly, 1.0, self.cost_mul[here]) * swim_cost
                         + COST_MOVE * speed * speed + WING_UPKEEP * self.wing
                         + FLY_COST * self.size ** 2 / self.wing.clamp(min=WING_MIN) * fly) * active * ENERGY_PACE
+        under = torch.zeros(N, dtype=torch.bool, device=d)
         if self.storm is not None:                                              # blizzard : le même pour tous ceux qui sont dessous
             sx, sy, sr, until = self.storm
             if self.step_count >= until:
@@ -526,10 +527,13 @@ class World:
         died = self.alive & ~killed & ((self.energy <= 0) | (self.hp <= 0) | old)
         self.meat.index_add_(0, cell, CARCASS * self.size * died + (1 - MEAT_FRAC) * 0.3 * e * killed)
         # Trace de mort : cause et direction (prédation : élan moyen des chasseurs de la cellule de chasse ; sinon, cap de la
-        # victime). Un PV nul sans morsure mortelle vient du feu ; une énergie nulle, de la faim, la soif, le froid, la maladie.
+        # victime). Un PV nul sans morsure mortelle vient du feu. Une énergie nulle n'a qu'une cause affichée, dans l'ordre
+        # de config : noyade (morte dans l'eau), maladie, froid (sous le blizzard), soif (à sec), sinon faim.
         push = (hunt + (active & dino)) * speed
         pred_dir = torch.atan2(zeros.index_add(0, hcell, push * torch.sin(self.ang)), zeros.index_add(0, hcell, push * torch.cos(self.ang)))[hcell]
-        cause = torch.where(killed, DEATH_PRED, torch.where(self.hp <= 0, DEATH_FIRE, torch.where(self.energy <= 0, DEATH_EXHAUST, DEATH_OLD)))
+        spent = torch.where((self.biome[cell] == LAC) & ~fly, DEATH_DROWN, torch.where(self.sick, DEATH_SICK, torch.where(
+            under, DEATH_COLD, torch.where(self.water <= 0, DEATH_THIRST, DEATH_HUNGER))))
+        cause = torch.where(killed, torch.where(is_egg, DEATH_EGG, DEATH_PRED), torch.where(self.hp <= 0, DEATH_FIRE, torch.where(self.energy <= 0, spent, DEATH_OLD)))
         self._mark_death(killed | died, cause, torch.where(killed, pred_dir, self.ang))
         self.alive &= ~killed & ~died
         self.egg = (self.egg - 1).clamp(min=0)                                  # incubation
@@ -730,12 +734,14 @@ class World:
         self.gore_t = torch.full((n,), -GORE_STEPS, dtype=torch.long, device=self.dev)
         self.gore_kind = torch.zeros(n, dtype=torch.uint8, device=self.dev)
         self.gore_dir = torch.zeros(n, device=self.dev)
+        self.death_cause = torch.zeros(self.N, dtype=torch.uint8, device=self.dev)   # par créature : cause de sa dernière mort
 
     def _mark_death(self, dead, cause, ang):
         tgt = torch.where(dead, self._cell(self.pos), C.WW * C.WH)
         self.gore_t[tgt] = self.step_count
         self.gore_kind[tgt] = cause.to(torch.uint8) if torch.is_tensor(cause) else cause
         self.gore_dir[tgt] = ang
+        self.death_cause = torch.where(dead, torch.as_tensor(cause, device=self.dev).to(torch.uint8), self.death_cause)
 
     # ───────────────────────────── Événements divins ─────────────────────────────
     def torus_dist(self, x, y, cx, cy):
@@ -766,6 +772,7 @@ class World:
             free = torch.cat([free, herb[torch.randperm(herb.numel(), device=d)[:k - free.numel()]]])
         idx = free[:k]
         self.alive[idx] = False
+        self.death_cause[idx] = 0                                   # remplacée, pas morte : aucune cause à annoncer
         src = (self.alive & (self.egg == 0) & (self.cls() == group)).nonzero().squeeze(1)
         if src.numel():
             self._spawn_children(idx, src[torch.randint(src.numel(), (idx.numel(),), device=d)])
