@@ -708,7 +708,7 @@ class View:
         cell = int(w._cell(w.pos[i:i + 1]))
         if int(w.biome_vis[cell]) not in (PRAIRIE, FORET):
             return False
-        near = w.torus_dist(w.site_pos[:, 0], w.site_pos[:, 1], w.pos[i, 0], w.pos[i, 1]) < 1.5
+        near = w.torus_dist(w.site_pos[:, 0], w.site_pos[:, 1], w.pos[i, 0], w.pos[i, 1]) < 3.0
         return bool((near & (w.site_kind == 1) & (w.food[w._cell(w.site_pos)] > 0.40)).any())   # 1 = fleur ; 0.40 = art.PLANT_STAGES[1] (plant visible)
 
     def gather_hint(self):
@@ -1028,7 +1028,7 @@ class View:
         """Végétaux + créatures en vue 3/4, tout en indexation vectorisée ; un z-buffer trie par profondeur.
         Renvoie aussi les pixels des yeux des prédateurs qui luisent (la nuit, ou dans le blizzard)."""
         w, art, cols, ph = self.world, self.art, self.W, self.H
-        d, margin, lod = w.dev, 24 * k, art.lod[k]
+        d, margin, lod = w.dev, 44 * k, art.lod[k]                # 34 : plus grand arbre, +10 : recul des cachés
         n_sites = len(w.site_pos)
         big = n_sites + w.N
         tg, pr, cl, gl = [], [], [], []
@@ -1062,7 +1062,7 @@ class View:
         stage = torch.bucketize(f, art.plant_stages, right=True)                # 0 = rien, 1..3
         kind = w.site_kind[sites]
         for bank, first in ((lod["small"], 0), (lod["tall"], art.n_small)):
-            g = (stage > 1) & (kind > 0) & (kind >= first) & (kind < first + len(bank))     # sans pousses ni herbe : moins de bruit
+            g = (stage > 1) & ((kind > 0) | (stage == 3)) & (kind >= first) & (kind < first + len(bank))   # herbe : haute seulement
             s = sites[g]
             t = bank[kind[g] - first, stage[g] - 1]
             light = torch.linspace(1.12, 0.86, t.shape[1], device=d).view(1, -1, 1, 1)
@@ -1118,8 +1118,12 @@ class View:
                 gold = self.goldwave is not None and 0 <= w.step_count - self.goldwave[0] < 90      # cap franchi : troupeau doré
                 img[idx[mine]] = img[idx[mine]] * 0.35 + torch.tensor((255, 215, 90) if gold else self.rgb, device=d).float() * 0.65
                 upper = (torch.arange(t.shape[1], device=d) < int(t.shape[1] * 0.55)).view(1, -1, 1)
-                add(t, px[sel], py[sel] - lift, lit(t, body[sel]), n_sites + sel, (t == 6) & upper & shine[sel][:, None, None],
-                    py[sel] + air.long() * ph)                                  # les volants passent devant tout ce qui est au sol
+                depth = py[sel] + air.long() * ph                               # les volants passent devant tout ce qui est au sol
+                # À couvert : le corps passe derrière le feuillage proche, un peu assombri ; les oreilles et le dos dépassent
+                low = w.hidden[sel][:, None, None] & (torch.arange(t.shape[1], device=d) >= int(t.shape[1] * 0.35)).view(1, -1, 1)
+                add(torch.where(low, 0, t), px[sel], py[sel] - lift, lit(t, body[sel]), n_sites + sel,
+                    (t == 6) & upper & shine[sel][:, None, None], depth)
+                add(torch.where(low, t, 0), px[sel], py[sel] - lift, lit(t, body[sel] * 0.8), n_sites + sel, None, depth - 10 * k)
         # Z-buffer : pour chaque pixel, le motif dont le pied est le plus bas à l'écran l'emporte
         tgt, prio, rgb, glow = torch.cat(tg), torch.cat(pr), torch.cat(cl), torch.cat(gl)
         zbuf = torch.full((cols * ph,), -1, dtype=torch.long, device=d).scatter_reduce_(0, tgt, prio, "amax")

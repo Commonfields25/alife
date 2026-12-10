@@ -75,6 +75,7 @@ class World:
         self.gear = z(N, 3)                                        # niveaux lance / manteau / gourde de la créature incarnée
         self.flee_until, self.flee_ang = z(N, dtype=torch.long), z(N)   # cri d'alerte : fuite jusqu'au pas donné, dans cette direction
         self.played, self.grace_until = z(N, dtype=torch.bool), z(N, dtype=torch.long)   # incarnée par un joueur ; répit après une morsure
+        self.hidden = z(N, dtype=torch.bool)                            # à couvert dans la végétation (recalculé à chaque pas)
         self.camps = []                                            # [x, y, couleur] des camps des joueurs, pour l'affichage
         # Relief, rivières et biomes : cartes de bruit (altitude, température, humidité) découpées par seuils
         self.alt, self.temp, wet = (self._noise(C.BIOME_CELL, 0.35) for _ in range(3))
@@ -100,13 +101,7 @@ class World:
         self.step_count = 0
         self._terrain()
         self.food = (self.fert.clamp(max=1) * torch.rand(C.WW * C.WH, device=d)).contiguous()
-        # Emplacements des végétaux : treillis en quinconce avec un peu de désordre ; espèce selon le biome
-        gx, gy = C.WW // 4, C.WH * 5 // 16
-        iy, ix = torch.meshgrid(torch.arange(gy, device=d), torch.arange(gx, device=d), indexing="ij")
-        site = torch.stack([(ix + 0.5 * (iy % 2) + 0.25) * (C.WW / gx), (iy + 0.5) * (C.WH / gy)], -1).view(-1, 2)
-        self.site_pos = self._wrap(site + torch.rand_like(site) * 2.4 - 1.2)
-        self.site_kind = torch.multinomial(self.plant_mix[biome[self._cell(self.site_pos)]], 1).squeeze(1)
-        self.site_accent = self.plant_accents[torch.randint(len(PLANT_ACCENTS), (len(site),), device=d)]
+        self._place_sites()
         # Averses : des nuages qui dérivent avec le vent
         k = max(3, C.WW * C.WH // CLOUD_AREA)
         self.cloud_pos = torch.rand(k, 2, device=d) * torch.tensor([C.WW, C.WH], device=d)
@@ -173,7 +168,7 @@ class World:
         a = self.alt.view(C.WH, C.WW)                                   # ombrage du relief : lumière venant du nord-ouest
         slope = (torch.roll(a, 1, 1) - torch.roll(a, -1, 1)) + (torch.roll(a, 1, 0) - torch.roll(a, -1, 0))
         self.shade = (1 + 4.0 * slope).clamp(0.78, 1.22).view(-1)
-        self.site_cell = None       # recalculé à la demande
+        self.site_cell = self.cover = None      # recalculés à la demande
         # Grille grossière des averses (1 case = 8x8 cellules)
         cy, cx = torch.meshgrid(torch.arange(C.WH // 8, device=self.dev), torch.arange(C.WW // 8, device=self.dev), indexing="ij")
         self.coarse_xy = torch.stack([cx.reshape(-1) * 8 + 4.0, cy.reshape(-1) * 8 + 4.0], 1)
@@ -479,10 +474,14 @@ class World:
         hunt = meat_eff * (mammal & (diet >= 0.35)) + 0.4 * self.gear[:, 0] * mammal    # une lance fait de n'importe qui un chasseur
         pack = torch.where(fly, zeros.index_add(0, hcell, hunt * fly)[hcell], zeros.index_add(0, hcell, hunt * ~fly)[hcell])
         na = zeros.index_add(0, hcell, (active & dino).float())[hcell] * ~fly   # les dinosaures n'ont pas d'ailes
+        if self.cover is None:
+            self.cover = self._cover_map()
+        self.hidden = active & ~fly & (self.food[self.cover[0][cell]] >= self.cover[1][cell])   # même règle pour tous, joueur compris
+        unseen = 1 - HIDE * self.hidden
         vuln = torch.where(is_egg, 0.5, 1.6 - 0.6 * self.size)                  # face aux dinosaures, les gros s'en tirent mieux
-        by_apex = mammal & (torch.rand(N, device=d) < (1 - (1 - KILL_APEX) ** na) * vuln)
+        by_apex = mammal & (torch.rand(N, device=d) < (1 - (1 - KILL_APEX) ** na) * vuln * unseen)
         bitten = ((mammal & (diet < 0.5) & ~by_apex) | is_egg) \
-            & (torch.rand(N, device=d) < (1 - (1 - KILL_PROB) ** (pack - hunt).clamp(min=0)) * torch.where(is_egg, 0.25, 1.0))
+            & (torch.rand(N, device=d) < (1 - (1 - KILL_PROB) ** (pack - hunt).clamp(min=0)) * torch.where(is_egg, 0.25, 1.0) * unseen)
         bite = BITE_APEX * by_apex + torch.where(is_egg, BITE_APEX, BITE_CARN) * bitten
         # Créature incarnée (exception annoncée) : morsure plafonnée, puis un répit ; masques de taille fixe
         bite = torch.where(self.played, torch.minimum(bite, PLAYER_BITE * HP_PER_SIZE * self.size), bite) \
@@ -693,6 +692,36 @@ class World:
         os.replace(path + ".tmp", path)                             # écriture atomique : jamais de sauvegarde à moitié écrite
         return "SAUVEGARDE faite au pas %d (%s)" % (self.step_count, path)
 
+    def _place_sites(self):
+        """Emplacements des végétaux : treillis en quinconce avec un peu de désordre ; espèce selon le biome. Pas de 8 x 6,4 unités :
+        au zoom de départ, un buisson fait ~13 unités de large. Les arbres (sortes 4 et 5), plus larges, un sur quatre."""
+        d = self.dev
+        gx, gy = C.WW // 8, C.WH * 5 // 32
+        iy, ix = torch.meshgrid(torch.arange(gy, device=d), torch.arange(gx, device=d), indexing="ij")
+        site = torch.stack([(ix + 0.5 * (iy % 2) + 0.25) * (C.WW / gx), (iy + 0.5) * (C.WH / gy)], -1).view(-1, 2)
+        self.site_pos = self._wrap(site + torch.rand_like(site) * 4.8 - 2.4)
+        mix = self.plant_mix[self.biome[self._cell(self.site_pos)]]
+        mix[:, 4:] *= 4 * ((ix % 2 == 0) & (iy % 2 == 0)).reshape(-1, 1)   # arbres sur un emplacement sur 4 : clairières lisibles
+        self.site_kind = torch.multinomial(mix + 1e-6, 1).squeeze(1)
+        self.site_accent = self.plant_accents[torch.randint(len(PLANT_ACCENTS), (len(site),), device=d)]
+        self.site_cell = self.cover = None
+
+    def _cover_map(self):
+        """Pour chaque cellule : la cellule du plant qui la couvre et l'herbe qu'il y faut pour qu'il soit dessiné assez grand
+        (inf : pas de cachette). Hors du pas : les plants ne bougent pas. Les sortes de HIDE_PLANTS écrites en dernier l'emportent."""
+        cells = torch.arange(C.WW * C.WH, device=self.dev)
+        need = torch.full((C.WW * C.WH,), float("inf"), device=self.dev)
+        for kind, r, food in HIDE_PLANTS:
+            p = self.site_pos[self.site_kind == kind]
+            n = int(r)
+            for dx in range(-n, n + 1):
+                for dy in range(-n, n + 1):
+                    if dx * dx + dy * dy <= r * r:
+                        c = self._cell(self._wrap(p + torch.tensor([dx, dy], device=self.dev, dtype=p.dtype)))
+                        cells[c] = self._cell(p)
+                        need[c] = food
+        return cells, need
+
     def load(self, path):
         try:
             state = torch.load(path, map_location=self.dev, weights_only=True)
@@ -722,6 +751,8 @@ class World:
         self.lift.clear()
         self.fire_on, self.plague_on = bool(self.fire.any()), bool(self.sick.any())
         self._terrain()
+        if len(self.site_pos) != (C.WW // 8) * (C.WH * 5 // 32):     # sauvegarde d'avant les grands végétaux : nouveau treillis
+            self._place_sites()
         self._weather()
         self._count()
         self._meta()
