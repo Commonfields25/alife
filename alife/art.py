@@ -289,7 +289,7 @@ GORE_HOLLOW = ((".......44..",                # faim : le ventre se creuse d'un 
                 ".......4444",
                 "......44554",
                 "6161616.444",
-                ".3.....3.8.",
+                "1616161..8.",
                 ".3.....3...",
                 "..........."))
 GORE_SHELL = (".11", "111", "11.", "111", ".11")       # moitié gauche de la coquille ; la droite est son miroir
@@ -386,7 +386,7 @@ def _gore_table():
             bubble(kind, u + n % 2, v + step * n, size, c, a, t0 + n * dt, t0 + (n + 1) * dt)
 
     def ring(kind, r, c, a, t0, t1):
-        for u, v in grow(disc(r)) - disc(r):
+        for u, v in grow(disc(r), 2) - disc(r):
             put(kind, 0, u, round(0.7 * v), c, None, a, t0, t1)
 
     def rise(kind, u, v, radii, c, a, t0, t1, step=-3):
@@ -430,6 +430,8 @@ def _gore_table():
                 u, v = round(u0 + (u1 - u0) * k / n), round(v0 + (v1 - v0) * k / n)
                 put(kind, 0, u, v + 1, (214, 190, 140), None, 0.7, t0)                  # lèvre claire : le relief de la terre
                 put(kind, 1, u, v, (36, 26, 20), None, 0.9, t0)
+                put(kind, 1, u + 1, v, (36, 26, 20), None, 0.9, t0)
+                put(kind, 0, u + 1, v + 1, (214, 190, 140), None, 0.7, t0)
 
     def flame(kind, u, v, t0, t1, tall=1):
         """Flamme en goutte, pointe en haut de l'écran : base orange de 3 pixels, cœur jaune."""
