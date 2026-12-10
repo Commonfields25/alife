@@ -50,12 +50,14 @@ def main():
     ap.add_argument("--timelapse", type=float, default=0.0, help="écrit une vue d'ensemble toutes les N secondes dans %s/" % TIMELAPSE_DIR)
     ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--bench", action="store_true", help="mesure les performances sur les trois tailles de monde, puis quitte")
-    ap.add_argument("--partie", action="store_true",
-                    help="prototype : quête en 4 actes en ère glaciaire, crises, télémétrie dans %s" % TELEMETRY_FILE)
+    ap.add_argument("--libre", action="store_true",
+                    help="survie libre (bac à sable) au lieu de la partie : la quête en 4 actes est le jeu par défaut")
+    ap.add_argument("--partie", action="store_true", help=argparse.SUPPRESS)   # ancien nom : la partie est le défaut
     ap.add_argument("--map", help="carte de maps/ (nom, ex. archipel), chemin d'une PNG, ou random pour une genèse au hasard "
                                   "(défaut : random ; continent avec --partie). Légende des couleurs : maps/LISEZMOI.md")
     ap.add_argument("--rapport",action="store_true", help="résume la télémétrie des parties (%s), puis quitte" % TELEMETRY_FILE)
     args = ap.parse_args()
+    args.partie = not (args.libre or args.selftest or args.bench)   # quête en 4 actes, crises, télémétrie dans TELEMETRY_FILE
     if args.map is None and args.partie and "continent" in list_maps():
         args.map = "continent"                                  # les parties se jouent sur la carte principale
     if args.rapport:

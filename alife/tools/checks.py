@@ -421,11 +421,18 @@ def partie_checks(server, w):
     server._command(pv, "FOOD")
     quest_checks(server, pv, p, w, lid)
     assert p.result and p.result["issue"] == "terminee" and p.result["score"] == p.result["n"], p.result
+    end = p.info()["end"]                                       # écran de fin : bilan, puis Rejouer (K) sans confirmation
+    assert end["won"] and "Actes accomplis : 4/4" in end["lines"], end
     p.disconnect()
     report = rapport(TELEMETRY_FILE)
     assert "Testeur" in report and "terminee" in report and "relancee" in report and "FOOD:1" in report, report
     events = open(TELEMETRY_FILE, encoding="utf-8").read()
     assert events.count("acte_debut") >= 4 and events.count("acte_fin") >= 4, "acte_debut / acte_fin absents de la télémétrie"
+    started, pv.confirm = [], (None, 0.0)                       # Rejouer après la fin : pas de confirmation, on repart tout de suite
+    p.start = lambda: started.append(1)                         # sans relancer pour de vrai : le monde des tests suivants ne bouge pas
+    server._command(pv, "PARTIE")
+    del p.start
+    assert started and "appuie encore" not in pv.view.message, pv.view.message
     pv.view.release()
     del server.clients[4]
 

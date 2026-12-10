@@ -139,6 +139,12 @@ body.partie #guide, body.partie #hud-2 { display: none !important; }
 #ph-alert-bar { height: 5px; margin-top: 5px; background: #1c2230; border-radius: 3px; overflow: hidden; }
 #ph-alert-bar i { display: block; height: 100%; background: #78e6a0; transition: width .3s; }
 #ph-alert.crise #ph-alert-bar i { background: #e85a5a; } #ph-alert.annonce #ph-alert-bar i { background: #e8a33c; }
+#ph-end { display: none; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); min-width: 360px;
+          padding: 18px 24px; text-align: center; border: 1px solid #e85a5a; }
+#ph-end.on { display: block; } #ph-end.won { border-color: #d8b45a; }
+#ph-end h2 { margin: 0 0 10px; font: 300 22px system-ui, sans-serif; color: #ff9a9a; } #ph-end.won h2 { color: #f2d27a; }
+#ph-end ul { list-style: none; margin: 0 0 14px; padding: 0; line-height: 1.6; color: #d8d4ca; }
+body.panels #ph-end, body:not(.partie) #ph-end { display: none !important; }
 @keyframes pulse-warn { 50% { box-shadow: 0 0 14px #e8a33c88; } }
 #ph-bar { position: absolute; bottom: 40px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; align-items: center;
           flex-wrap: wrap; justify-content: center; width: max-content; max-width: 96vw; }   /* au camp, les boutons passent sur deux rangs */
