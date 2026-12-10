@@ -37,7 +37,7 @@ Tu arrives incarné dans un membre de ta lignée (8 lapins). Gros boutons en bas
 Souris : clic au sol = y aller (l'herbe se broute toute seule) · clic sur une créature compatible = s'accoupler à l'arrivée,
   sur une autre = la poursuivre (l'infobulle dit ce que fera le clic) · clic droit = annuler, rien d'autre · Tab = membre suivant
   glisser = regarder autour (la vue revient sur ta créature au relâcher) · molette = zoom · X masque le guide.
-Sans clic ni touche pendant 5 s, ta créature se débrouille seule (elle broute et fuit) ; un clic te rend la main.
+Arrivée, sans clic ni touche pendant 2 s, ta créature se débrouille seule (elle broute et fuit) : inutile de la nourrir à la main ; un clic te rend la main.
 À ta mort, tu continues aussitôt dans le membre de ta lignée le plus proche. Récolter est toujours là ; la fabrication apparaît au camp.
 
 Deux modes : en DIEU, tu observes et lances des pouvoirs ; en PERSONNAGE, tu incarnes une créature.

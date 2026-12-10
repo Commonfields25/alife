@@ -58,6 +58,8 @@ class View:
         self.cry_ready, self.cry_wave = 0.0, None   # cri d'alerte : fin de la recharge ; (x, y, pas) de la dernière onde
         self.hungry = False                         # alerte de faim déjà donnée pour ce passage sous HUNGRY_E
         self.goldwave = None            # cap de trait franchi : (pas de départ) de l'onde dorée sur le troupeau
+        self.telemetry = None           # survie libre : journal des événements (le serveur le pose ; en partie, c'est Partie.log)
+        self.hungry_steps, self.hunger_step = 0, 0   # pas passés sous HUNGRY_E dans cette incarnation ; dernier pas compté
         self.last_input = 0.0           # dernier clic ou touche : au-delà de IDLE_SECONDS, le cerveau de la créature reprend la main
         self.cam_off = [0.0, 0.0]       # incarné : décalage de la vue pendant un glisser (RECENTER le remet à zéro)
         self.goto = None                # clic sur la carte, incarné : {"x", "y"} ou {"id", "age"} (rejoindre un partenaire)
@@ -75,6 +77,8 @@ class View:
     def _log(self, event, **detail):
         if self.partie is not None:
             self.partie.log(event, **detail)
+        elif self.telemetry is not None:                            # survie libre : mêmes événements, sans la partie
+            self.telemetry.log(self, event, **detail)
 
     # ───────────────────────────── Caméra, suivi, incarnation ─────────────────────────────
     def aim(self):
@@ -97,12 +101,18 @@ class View:
             self.world.gear[self.follow] = 0.0
             self.world.played[self.follow] = False
             if bool(self.world.alive[self.follow]):
-                self._log("fin_incarnation", vie_s=self._incarn_seconds())
+                self._log("fin_incarnation", vie_s=self._incarn_seconds(), faim_s=round(self.hungry_steps / 30, 1))
         self.follow, self.possess, self.mating, self.mate_target, self.goto = -1, False, None, None, None
         self.cam_off = [0.0, 0.0]
 
     def _incarn_seconds(self):
         return round((self.world.step_count - self.incarn_step) / 30, 1)
+
+    def _vigor(self, ids):
+        """Note des créatures ids pour y incarner le joueur : la mieux nourrie, hors de la seconde moitié de sa vie.
+        Un choix parmi les membres existants (pas un bonus) : la plus proche pouvait être affamée ou mourante de vieillesse."""
+        w = self.world
+        return w.energy[ids] - E_MAX * (w.age[ids] > MAX_AGE // 2)
 
     def steer(self, dx, dy, steps):
         """Incarné : la créature va vers le nord, le sud, l'est, l'ouest ou une diagonale (rien = elle s'arrête)."""
@@ -217,10 +227,15 @@ class View:
         self.spawned = True
         if not bool((w.alive & (w.egg == 0) & (w.owner == self.lid)).any()) and not w.adopt_herd(self.lid, START_HERD):
             return
-        x, y = w.lineage(self.lid)[1]
-        self.cam, self.cam_target = [x, y], [x, y]
-        self.follow_near(x, y, mine=True)
-        if self.follow >= 0 and int(w.owner[self.follow]) == self.lid:
+        ids = (w.alive & (w.egg == 0) & (w.owner == self.lid)).nonzero().squeeze(1)     # action de joueur, hors du pas
+        self._log("partie_debut", scenario="survie libre", troupeau=int(ids.numel()))
+        if ids.numel():
+            self.release()
+            self.death = None
+            j = int(ids[int(self._vigor(ids).argmax())])
+            self.follow, self.follow_age = j, int(w.age[j])
+            x, y = float(w.pos[j, 0]), float(w.pos[j, 1])
+            self.cam, self.cam_target = [x, y], [x, y]
             self.possess = True
             self._take()
             self.message = "Tu es ce lapin (chevron vert) ; ta lignée a un halo à ta couleur. Clique sur la carte pour y aller."
@@ -340,7 +355,7 @@ class View:
             w.gear[self.follow] = 0.0
             w.played[self.follow] = False
             self.mating = self.mate_target = self.goto = None
-            self._log("fin_incarnation", vie_s=self._incarn_seconds())
+            self._log("fin_incarnation", vie_s=self._incarn_seconds(), faim_s=round(self.hungry_steps / 30, 1))
             return "INCARNATION terminée : son cerveau reprend la main"
         if cmd == "STEER" and len(args) == 2 and self.possess:       # web : flèches maintenues, direction absolue
             if all(a in ("-1", "0", "1") for a in args):
@@ -470,6 +485,7 @@ class View:
         w.owner[self.follow] = self.lid
         self.follow_age = int(w.age[self.follow])
         self.incarn_step = w.step_count
+        self.hungry_steps, self.hunger_step = 0, w.step_count
         self._equip()
         self._log("incarnation", fourrure=round(float(w.fur[self.follow]), 2), energie=round(float(w.energy[self.follow])))
 
@@ -885,6 +901,8 @@ class View:
             del self.world.controls[self.follow]
             self.message = "PILOTE AUTOMATIQUE : ta créature se débrouille seule ; clique sur la carte pour reprendre la main"
         hungry = self.hunger_alert()
+        self.hungry_steps += (self.world.step_count - self.hunger_step) * bool(hungry)     # télémétrie : temps passé affamée
+        self.hunger_step = self.world.step_count
         if hungry and not self.hungry:                              # une fois par passage sous le seuil
             self.message = hungry
         self.hungry = hungry is not None
@@ -963,11 +981,14 @@ class View:
                                         dist=round(float(dist[j]))))
             if options:
                 break
+        if options and options[0]["mine"]:                  # parmi les trois membres les plus proches : le plus vigoureux d'abord
+            order = self._vigor(torch.tensor([o["id"] for o in options], device=w.energy.device)).argsort(descending=True).tolist()
+            options = [options[k] for k in order]
         self.death = dict(cause=cause, lost=lost, stock={r: n for r, n in p.stock.items() if n},
                           items={n: p.items[k] for k, n, *_ in ITEMS if p.items[k]}, camp=p.camp is not None, options=options)
         self.message = "MORT : " + cause[:-1].lower().replace("elle ", "ta créature ", 1) + " ; ton sac est perdu"
         self._log("mort", cause="vieillesse ou remplacee" if replaced else "tuee" if float(w.energy[i]) > 0 else "epuisement",
-                  vie_s=self._incarn_seconds(), age=int(w.age[i]) if not replaced else -1)
+                  vie_s=self._incarn_seconds(), age=int(w.age[i]) if not replaced else -1, faim_s=round(self.hungry_steps / 30, 1))
         self.possess = False                                # déjà comptée : release() ne la note pas une seconde fois
         if options and options[0]["mine"]:                  # pas d'écran d'arrêt : on continue aussitôt dans sa lignée
             self._reincarnate(options[0]["id"])

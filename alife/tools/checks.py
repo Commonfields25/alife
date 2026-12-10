@@ -113,9 +113,19 @@ def survie_checks(server, w):
     sv.view.profile = server.profile("Survivant")
     sv.view.name = "Survivant"
     server.clients[5] = sv
+    sv.view.telemetry = server.telemetry                        # comme Server.handler en survie libre
     server._command(sv, "NAME Survivant")                       # le pseudo arrive : troupeau adopté, créature incarnée
     v, lid = sv.view, sv.view.lid
     assert v.possess and int(w.owner[v.follow]) == lid and w.lineage(lid)[0] == START_HERD, (v.message, w.lineage(lid)[0])
+    # Arrivée : le membre le mieux nourri, hors de la seconde moitié de sa vie (pas le plus proche, affamé ou mourant)
+    ids = (w.alive & (w.owner == lid)).nonzero().squeeze(1)
+    w.energy[ids], w.age[ids] = 40.0, 10
+    w.energy[ids[0]], w.age[ids[0]] = 150.0, MAX_AGE - 500       # bien nourri mais vieux : écarté
+    w.energy[ids[1]] = 60.0
+    v.spawn()
+    assert v.possess and v.follow == int(ids[1]), (v.follow, ids.tolist())
+    w.energy[ids], w.age[ids[0]] = 100.0, 10
+    v.follow_age = int(w.age[v.follow])
     # Pilote automatique : sans action depuis IDLE_SECONDS, son cerveau reprend la main ; un clic la rend au joueur
     i = v.follow
     assert i in w.controls and bool(w.played[i])
@@ -153,6 +163,10 @@ def survie_checks(server, w):
     w.alive[i] = False
     v.image()                                                   # le vrai chemin : image() détecte la mort et appelle _died
     assert v.possess and v.death is None and v.follow != i and int(w.owner[v.follow]) == lid and "nouveau membre" in v.message, v.message
+    # Télémétrie en survie libre : arrivée et mort écrites, avec le temps passé affamée ; le rapport les lit
+    events = open(TELEMETRY_FILE, encoding="utf-8").read()
+    assert "scenario=survie libre" in events and "faim_s=" in events and ",mort," in events, events[-300:]
+    assert "survie libre" in rapport(TELEMETRY_FILE)
     # Rythme de l'énergie : dépenses et gains réduits ensemble (la densité d'équilibre ne bouge pas)
     w.energy[v.follow] = 80.0
     w.step()
