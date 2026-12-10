@@ -806,7 +806,7 @@ class View:
                     " : reviens-y pour stocker (G) et fabriquer (5-8)"
             moved = sum(p.carry.values())
             for r in RESOURCES:
-                p.stock[r] += p.carry[r]
+                p.stock[LOOT_AS.get(r, r)] += p.carry[r]
                 p.carry[r] = 0
             self._float("+%d au camp" % moved if moved else "sac vide", (255, 230, 90))
             return "STOCK : %d ressources déposées au camp" % moved
