@@ -627,11 +627,19 @@ def selftest(args, device):
     if bool(w.alive[j]) and ux.view.possess:
         m = next(k for k in (w.alive & (w.egg == 0)).nonzero().squeeze(1).tolist() if k != j and k not in w.controls)
         w.owner[m], w.energy[m] = ux.view.lid, HUNGRY_E - 1
-        kin = ux.view._hungry_kin()                             # icône de faim : sa lignée, pas la créature incarnée
-        assert bool(kin[m]) and not bool(kin[j])
-        ux.view.image()
-        w.energy[m] = 150.0
-        assert not bool(ux.view._hungry_kin()[m])
+        v, o = ux.view, int(w.owner[j])
+        kin, line, chev = v._head_slot()                        # icône de faim : sa lignée, pas la créature incarnée
+        assert bool(kin[m]) and not bool(kin[j]) and not bool(line[m]) and chev
+        assert not v._head_slot({"icon": "danger"})[2]          # un seul repère par tête : l'icône d'état remplace le chevron
+        v.image()
+        w.energy[m], w.owner[m], w.owner[j] = 150.0, v.lid + 1, v.lid + 1
+        kin, line, _ = v._head_slot()                           # autre lignée : un trait, sauf la créature suivie (chevron)
+        assert not bool(kin[m]) and bool(line[m]) and not bool(line[j])
+        v.possess = False                                       # suivie sans être incarnée, affamée : la faim passe avant le chevron
+        w.owner[j], w.energy[j] = v.lid, HUNGRY_E - 1
+        kin, _, chev = v._head_slot()
+        assert bool(kin[j]) and not chev
+        v.possess, w.owner[j], w.owner[m], w.energy[j] = True, o, v.lid, 150.0
         w.pos[m] = w._wrap(w.pos[j:j + 1] + 3.0)[0]
         server._command(ux, "CRY")
         assert m not in w.controls and int(w.flee_until[m]) > w.step_count and "CRI D'ALERTE" in ux.view.message, ux.view.message

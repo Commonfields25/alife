@@ -1132,31 +1132,38 @@ class View:
         img[tgt[win]] = rgb[win]
         eyes = tgt[win & glow]
         # Lignées des autres joueurs : petit trait à leur couleur au-dessus de la tête (la sienne a déjà son halo au sol)
-        own = (vis & ~is_egg & (w.owner > 0) & (w.owner != self.lid)).nonzero().squeeze(1)
+        hungry, line, _ = self._head_slot()                         # un seul repère par tête : faim, sinon lignée
+        own = (vis & line).nonzero().squeeze(1)
         if own.numel():
             colors = torch.tensor(PLAYER_COLORS, device=d).float()[(w.owner[own] - 1) % len(PLAYER_COLORS)]
             for dx in range(-k, k + 1):
                 x, y = px[own] + dx, py[own] - 12 * k
                 ok = (x >= 0) & (x < cols) & (y >= 0) & (y < ph)
                 img[(y * cols + x)[ok]] = colors[ok]
-        sel = (self._hungry_kin() & vis).nonzero().squeeze(1)       # faim de sa lignée : une icône au-dessus de la tête
+        sel = (hungry & vis).nonzero().squeeze(1)                   # faim de sa lignée : une icône au-dessus de la tête
         if sel.numel():
             rows, rgb = ICONS["hungry"]
             pat = torch.tensor([[b == "1" for b in r] for r in rows], device=d).repeat_interleave(k, 0).repeat_interleave(k, 1)
             t = pat[None].expand(sel.numel(), -1, -1)
-            idx, ok = cells(t, px[sel] + 4 * k, py[sel] - 14 * k - (w.z[sel] * 10 * k).round().long())
+            idx, ok = cells(t, px[sel], py[sel] - 14 * k - (w.z[sel] * 10 * k).round().long())
             img[idx[ok & t]] = torch.tensor(rgb, device=d).float()
         return px, py, eyes
 
-    def _hungry_kin(self):
-        """Membres affamés de sa lignée, hors créature incarnée (elle a sa jauge) et partenaires numérotés (place prise)."""
-        w = self.world
-        m = w.alive & (w.egg == 0) & (w.owner == self.lid) & (w.energy < HUNGRY_E) & (self.lid > 0)
-        if self.possess and self.follow >= 0:
-            m[self.follow] = False
-        for j, *_ in self.mate_marks():
-            m[j] = False
-        return m
+    def _head_slot(self, cue=None):
+        """Un seul repère au-dessus de chaque tête, par priorité : icône de l'incarnée (danger d'abord) ou numéro de
+        partenaire, puis faim de sa lignée, puis lignée. Renvoie (masque faim, masque trait des autres lignées, chevron ?)."""
+        w, f = self.world, self.follow
+        ok = w.alive & (w.egg == 0)
+        hungry = ok & (w.owner == self.lid) & (w.energy < HUNGRY_E) & (self.lid > 0)
+        line = ok & (w.owner > 0) & (w.owner != self.lid)
+        for j, *_ in self.mate_marks():                             # le numéro prend la place
+            hungry[j] = line[j] = False
+        if f < 0:
+            return hungry, line, False
+        line[f] = False                                             # la créature suivie a son chevron, pas de trait
+        if self.possess:
+            hungry[f] = False                                       # l'incarnée a sa jauge
+        return hungry, line, not (cue and cue["icon"]) and not bool(hungry[f])
 
     def _loot(self):
         """Butin des traces de mort : la créature incarnée le ramasse en passant, au sol, s'il reste de la place au sac."""
@@ -1268,7 +1275,7 @@ class View:
         self._plot(img, cols, ph, bar[:int(len(bar) * fill) // lod * lod], rgb)
         if cue["icon"]:
             rows, color = ICONS[cue["icon"]]
-            self._glyph(img, cols, ph, fx + 4 * lod, fy - 18 * lod, rows, lod, color)
+            self._glyph(img, cols, ph, fx - lod, fy - 18 * lod, rows, lod, color)
         if cue["arrow"]:
             dx, dy, color = cue["arrow"]
             n = math.hypot(dx, dy) or 1.0
@@ -1484,18 +1491,19 @@ class View:
             glow = ((1 - w.torus_dist(wx % C.WW, wy % C.WH, c[0], c[1]) / c[2]).clamp(min=0) * (c[3] / 45.0))
             img = img + glow[:, None] * (T(*c[4]) - img)
             img = torch.where(((glow > 0.05) & (h(X, Y + 2 * t) > 0.99))[:, None], T(200.0, 222.0, 255.0), img)
+        cue = self.cues() if sprites else None
         if self.follow >= 0 and sprites:                            # chevron jaune au-dessus de la créature suivie
-            fx, fy = int(px[self.follow]), int(py[self.follow]) - 13 * lod
-            rgb = (120.0, 255.0, 140.0) if self.possess else (255.0, 235.0, 60.0)
-            self._plot(img, cols, ph, [(fx + i * lod + j, fy + (2 - abs(i)) * lod + j2) for i in range(-2, 3)
-                                       for j in range(lod) for j2 in range(lod)], rgb)
+            if self._head_slot(cue)[2]:                             # sauf si une icône (état, faim) occupe déjà la place
+                fx, fy = int(px[self.follow]), int(py[self.follow]) - 13 * lod
+                rgb = (120.0, 255.0, 140.0) if self.possess else (255.0, 235.0, 60.0)
+                self._plot(img, cols, ph, [(fx + i * lod + j, fy + (2 - abs(i)) * lod + j2) for i in range(-2, 3)
+                                           for j in range(lod) for j2 in range(lod)], rgb)
         elif not self.web:                                          # viseur au centre (terminal) : là où tombent les pouvoirs
             mx, my = cols // 2, ph // 2
             self._plot(img, cols, ph, [(mx - 3, my), (mx - 2, my), (mx + 2, my), (mx + 3, my),
                                        (mx, my - 3), (mx, my - 2), (mx, my + 2), (mx, my + 3)], (255.0, 255.0, 255.0))
         for j, k, _, rgb in self.mate_marks() if sprites else ():  # partenaires proposés ou cible : numéro à la couleur du trait
             self._glyph(img, cols, ph, int(px[j]) - 2 * lod, int(py[j]) - 15 * lod, DIGITS[k], lod, rgb)
-        cue = self.cues() if sprites else None
         if cue is not None:                                         # repères de la créature incarnée, dans le monde
             fx, fy = int(px[self.follow]), int(py[self.follow])
             self._draw_cues(img, cols, ph, fx, fy, lod, cue)
