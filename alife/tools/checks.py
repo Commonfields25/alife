@@ -815,7 +815,7 @@ def gore_checks(w, v):
             assert bool((img.sum(1) > 0).any()) == shown, (kd, age, there)
     # Ramassage au passage : pas avant LOOT_DELAY, puis l'objet va au sac une seule fois, avec son texte ; jamais sac plein
     j = int((w.alive & (w.egg == 0)).nonzero()[0])
-    was = v.follow, v.possess, dict(v.profile.carry)
+    was = v.follow, v.possess, dict(v.profile.carry), v.profile.camp
     v.follow, v.possess, v.profile.carry = j, True, {r: 0 for r in RESOURCES}
     w.z[j], here = 0.0, cell(j)
     w._gore_reset()
@@ -834,7 +834,13 @@ def gore_checks(w, v):
         img.zero_()
         v._draw_gore(img, x0, y0, sx, 2)
     assert v.pull is None and set(LOOT.values()) <= set(RESOURCES) and set(LOOT) == set(kinds)
-    v.follow, v.possess, v.profile.carry = was
+    # Déposé au camp, le butin devient la ressource de base des recettes : aucun objet sans usage
+    assert set(LOOT.values()) - {"viande", "peau"} == set(LOOT_AS) and set(LOOT_AS.values()) <= set(RESOURCES)
+    v.profile.camp = [float(w.pos[j, 0]), float(w.pos[j, 1])]
+    stone = v.profile.stock["pierre"]
+    v.command("STASH", [])
+    assert v.profile.stock["pierre"] == stone + 1 and v.profile.stock["glaçon"] == 0 and v.profile.carry["glaçon"] == 0
+    v.follow, v.possess, v.profile.carry, v.profile.camp = was
     w._gore_reset()
 
 
