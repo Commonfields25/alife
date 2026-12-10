@@ -33,7 +33,9 @@ function Show-Erreur([string]$Texte) {
 }
 
 if (-not (Test-Jeu)) {
-    $distant = "cd ~/alife && .venv/bin/python alife_server.py --size $Taille --host 127.0.0.1 --port $Port" + $(if ($Partie) { ' --partie' } else { '' })
+    # Jeu déjà lancé sur hermes (nohup, voir CLAUDE.md) : on ne garde que le tunnel ; sinon on le lance (bash : le shell de hermes est fish)
+    $jeu = ".venv/bin/python alife_server.py --size $Taille --host 127.0.0.1 --port $Port" + $(if ($Partie) { ' --partie' } else { '' })
+    $distant = "bash -c 'cd ~/alife; ss -ltn | grep -q :$Port && exec sleep infinity; exec $jeu'"
     $ssh = Start-Process ssh -PassThru -WindowStyle Minimized -ArgumentList (
         "-t -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -L ${Port}:127.0.0.1:${Port} $Compte@$Hote `"$distant`"")
     $limite = (Get-Date).AddSeconds(90)                      # démarrage de PyTorch et du monde : ~10 s sur hermes
