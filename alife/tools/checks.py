@@ -779,9 +779,10 @@ def gore_checks(w, v):
         for n in range(6):
             w._gore_reset()
             w.gore_kind[dry], w.gore_t[dry] = kd, w.step_count - round((GORE_T[n] + GORE_T[n + 1]) / 2 * GORE_STEPS)
+            w.gore_loot[dry] = True
             img.zero_()
             v._draw_gore(img, x0, y0, sx, 2)
-            assert n == 5 or float(img.sum()) > 0, kd               # la dernière étape peut s'effacer (noyade)
+            assert float(img.sum()) > 0, kd
             assert all(not torch.equal(img, other) for other in stages), (kd, n)
             stages.append(img.clone())
         assert all(not torch.equal(stages[1], other) for other in seen), kd
@@ -790,6 +791,36 @@ def gore_checks(w, v):
     table = torch.cat(v.art.gore)
     start = lambda kd: sorted(map(tuple, table[(table[:, 0] == kd) & (table[:, 1] == 2) & (table[:, 11] == 0)][:, 2:4].tolist()))
     assert all(len(start(kd)) > 20 and start(kd) == start(DEATH_PRED) for kd in sorted(DEATH_TEXT))
+    # Butin : seul à l'écran après la trace, net (blanc pur du reflet ou de l'objet), disparu une fois ramassé ou périmé
+    for kd in kinds:
+        for age, there, shown in ((GORE_STEPS + 24, True, True), (GORE_STEPS + 24, False, False), (LOOT_STEPS, True, False)):
+            w._gore_reset()
+            w.gore_kind[dry], w.gore_t[dry], w.gore_loot[dry] = kd, w.step_count - age, there
+            img.zero_()
+            v._draw_gore(img, x0, y0, sx, 2)
+            assert bool((img.sum(1) > 0).any()) == shown, (kd, age, there)
+    # Ramassage au passage : pas avant LOOT_DELAY, puis l'objet va au sac une seule fois, avec son texte ; jamais sac plein
+    j = int((w.alive & (w.egg == 0)).nonzero()[0])
+    was = v.follow, v.possess, dict(v.profile.carry)
+    v.follow, v.possess, v.profile.carry = j, True, {r: 0 for r in RESOURCES}
+    w.z[j], here = 0.0, cell(j)
+    w._gore_reset()
+    w.gore_kind[here], w.gore_t[here], w.gore_loot[here] = DEATH_COLD, w.step_count - LOOT_DELAY + 1, True
+    v._loot()
+    assert v.profile.carry["glaçon"] == 0 and bool(w.gore_loot[here])
+    w.gore_t[here] -= 1
+    v.profile.carry["bois"] = v.profile.capacity()
+    v._loot()
+    assert v.profile.carry["glaçon"] == 0 and bool(w.gore_loot[here])              # sac plein : le butin reste
+    v.profile.carry["bois"] = 0
+    v._loot()
+    v._loot()
+    assert v.profile.carry["glaçon"] == 1 and not bool(w.gore_loot[here]) and v.pull and v.floats[-1]["t"] == "+1 glaçon"
+    for _ in range(LOOT_PULL + 1):                              # l'objet file vers la créature, puis c'est fini
+        img.zero_()
+        v._draw_gore(img, x0, y0, sx, 2)
+    assert v.pull is None and set(LOOT.values()) <= set(RESOURCES) and set(LOOT) == set(kinds)
+    v.follow, v.possess, v.profile.carry = was
     w._gore_reset()
 
 

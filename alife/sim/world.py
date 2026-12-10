@@ -734,6 +734,7 @@ class World:
         self.gore_t = torch.full((n,), -GORE_STEPS, dtype=torch.long, device=self.dev)
         self.gore_kind = torch.zeros(n, dtype=torch.uint8, device=self.dev)
         self.gore_dir = torch.zeros(n, device=self.dev)
+        self.gore_loot = torch.zeros(n, dtype=torch.bool, device=self.dev)          # le butin de la trace est encore là
         self.death_cause = torch.zeros(self.N, dtype=torch.uint8, device=self.dev)   # par créature : cause de sa dernière mort
 
     def _mark_death(self, dead, cause, ang):
@@ -741,6 +742,7 @@ class World:
         self.gore_t[tgt] = self.step_count
         self.gore_kind[tgt] = cause.to(torch.uint8) if torch.is_tensor(cause) else cause
         self.gore_dir[tgt] = ang
+        self.gore_loot[tgt] = True
         self.death_cause = torch.where(dead, torch.as_tensor(cause, device=self.dev).to(torch.uint8), self.death_cause)
 
     # ───────────────────────────── Événements divins ─────────────────────────────
