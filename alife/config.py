@@ -43,6 +43,10 @@ START_FRAC = 0.2                     # population de départ, en part de la capa
 # (meute de 1 : 6,7 -> 7,1 pas ; de 2 : 3,6 -> 4,1). La taille protège par les PV, plus par une probabilité réduite.
 KILL_PROB, MEAT_FRAC = 0.28, 0.5             # mammifères carnivores -> mammifères herbivores
 KILL_APEX, MEAT_APEX = 0.30, 0.5             # dinosaures -> mammifères
+# Cachettes, les mêmes pour tous : au sol, près du pied d'un buisson ou d'un arbre dessiné (herbe du plant ≥ 0,40) ou dans
+# une herbe haute (≥ 0,70, stade où on la dessine), le risque d'être mordu baisse de HIDE. Brouter le plant détruit la cachette.
+HIDE = 0.42
+HIDE_PLANTS = ((0, 2.5, 0.70), (2, 4.0, 0.40), (4, 2.5, 0.40), (5, 2.5, 0.40))   # (sorte, rayon en unités, herbe minimale)
 HP_PER_SIZE, BITE_CARN, BITE_APEX = 100.0, 60.0, 150.0   # PV max = 100 x taille (70..130) ; morsure de dinosaure toujours mortelle
 HP_REGEN, HP_REGEN_E = 0.05, 100.0           # régénération par pas, si l'énergie dépasse 100 (moins de 2 PV entre deux morsures)
 METEOR_DAMAGE = (100.0, 60.0)                # touchée : 100 PV au bord du cratère, +60 au centre (les grands survivent au bord)

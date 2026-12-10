@@ -176,6 +176,30 @@ def survie_checks(server, w):
     del server.clients[5]
 
 
+def cover_checks(w):
+    """Cachettes : chaque cellule couverte pointe vers un plant de la bonne sorte, dans son rayon ; caché = plant assez haut."""
+    site_of, need = w.cover
+    covered = need < float("inf")
+    assert 0.05 < float(covered.float().mean()) < 0.6, float(covered.float().mean())
+    kinds = {food: kind for kind, _, food in HIDE_PLANTS}
+    radius = {kind: r for kind, r, _ in HIDE_PLANTS}
+    sites = {int(c): int(k) for c, k in zip(w._cell(w.site_pos), w.site_kind)}
+    for c in covered.nonzero().squeeze(1)[::97].tolist():
+        kind = sites[int(site_of[c])]
+        assert kinds.get(float(need[c])) in (kind, None) and kind in radius, (c, kind)
+        assert float(w.torus_dist(w.cell_x[c], w.cell_y[c], w.cell_x[site_of[c]], w.cell_y[site_of[c]])) < radius[kind] + 2.0
+    w.step()
+    cell = w._cell(w.pos)
+    assert not (w.hidden & (w.food[site_of[cell]] < need[cell])).any() and not (w.hidden & ~w.alive).any()
+    # un lapin posé sous un buisson épanoui est caché ; le même, buisson brouté, ne l'est plus
+    i = int((w.alive & (w.cls() == 0) & (w.egg == 0) & (w.z == 0)).nonzero()[0])
+    bush = int((w.site_kind == 2).nonzero()[0])
+    w.food[w._cell(w.site_pos[bush:bush + 1])] = 1.0
+    w.pos[i] = w.site_pos[bush]
+    w.step()
+    assert bool(w.hidden[i]) or not bool(w.alive[i]), "lapin sous un buisson épanoui non caché"
+
+
 def partie_checks(server, w):
     """Prototype --partie : lignée liée au pseudo, partie, choix du partenaire, capteurs, crises, verrous, télémétrie."""
     # La lignée suit le pseudo, pas la place de connexion
@@ -616,6 +640,7 @@ def selftest(args, device):
     del server.clients[3]
     survie_checks(server, w)
     partie_checks(server, w)
+    cover_checks(w)
     # Manne en vague : le centre reverdit d'abord, le bord ensuite
     land = w.biome != LAC
     k = int((land & (w.bank == 0)).nonzero()[0])                # terre ferme : un point fixe tombe dans un lac en grand monde
