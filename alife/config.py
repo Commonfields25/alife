@@ -14,7 +14,10 @@ MAX_TURN = 0.25            # rad / pas
 # Créature incarnée (exception annoncée dans l'aide) : une morsure lui retire au plus PLAYER_BITE de ses PV max, puis
 # PLAYER_GRACE pas sans nouvelle morsure : jamais tuée d'un coup, quelques secondes pour fuir
 PLAYER_BITE, PLAYER_GRACE = 0.4, 90
-IDLE_SECONDS = 5.0         # incarné, sans clic ni touche : son cerveau reprend la main (elle broute et fuit seule)
+# Incarné, arrivé et sans clic ni touche : son cerveau reprend la main (elle broute et fuit seule). 5 -> 2 s : une cellule
+# d'herbe ne vaut qu'une demi-seconde de course, donc brouter demande de bouger sans cesse ; à l'arrêt entre deux clics, la
+# créature jeûnait sur sa cellule rasée (immobile, elle meurt de faim en ~100 s) et le joueur ne faisait que la nourrir
+IDLE_SECONDS = 2.0
 DANGER_REACH = 20.0        # distance à laquelle un prédateur est signalé à la créature incarnée
 PLAYER_TURN = 1.5          # créature incarnée pilotée par direction : virage 50 % plus vif (exception annoncée dans l'aide)
 # Mammifères : valeur pour un herbivore pur, pour un carnivore pur (interpolée par le gène de régime) ; puis dinosaures
