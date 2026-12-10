@@ -444,6 +444,12 @@ def selftest(args, device):
     term.ws, web.ws = 1, 2
     server._command(web, "HELLO WEB 480 270")
     server._command(term, "SIZE 159 38")
+    # Renard en pixels fins : dès le niveau x2, le profil vient de FOX_FINE (codes tous connus), pas du 12x10 doublé
+    from ..art import FOX_FINE, SHADE_MUL, SHADE_ADD
+    fox2 = server.art.lod[2]["bodies"][1][0][1, 2]
+    assert len(SHADE_MUL) == len(SHADE_ADD) and int(server.art.lod[4]["bodies"][1][0].max()) < len(SHADE_MUL)
+    assert fox2.shape[-2:] == (20, 24) and bool((fox2[:, 1::2] != fox2[:, ::2]).any()), "renard x2 : pas de pixels fins"
+    assert int(fox2[0, -len(FOX_FINE[0]):].count_nonzero()) == sum(ch != "." for r in FOX_FINE[0] for ch in r)
     # Équilibre par le calcul : la capacité doit dépasser l'équilibre d'été (sinon les naissances s'arrêtent),
     # et le plancher d'immigration rester sous l'équilibre d'hiver le plus maigre (sinon l'immigration fait la population).
     # La fertilité moyenne ne dépend presque pas de la taille (rivières un peu plus larges en small) : on extrapole, avec 5 % de marge.

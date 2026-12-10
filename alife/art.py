@@ -140,8 +140,53 @@ SPRITES = {
 }
 VIEWS = ("face", "dos", "profil")
 # Contour (3) presque noir : silhouettes nettes sur le décor sombre
-SHADE_MUL = (0.0, 1.0, 0.68, 0.10, 0.70, 0.0, 0.0, 0.0)
-SHADE_ADD = ((0, 0, 0), (0, 0, 0), (0, 0, 0), (8, 7, 12), (85, 85, 85), (250, 250, 245), (20, 16, 24), (245, 140, 160))
+# 8 à p : tons du renard en pixels fins (FOX_FINE) : reflet doré, ombres et contours tirés vers le violet, blancs et
+# chaussettes en 4 tons, rose de l'oreille
+SHADE_MUL = (0.0, 1.0, 0.68, 0.10, 0.70, 0.0, 0.0, 0.0,
+             1.12, 0.45, 0.25, 0.72, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.315, 0.0, 0.0, 0.0, 0.173, 0.0)
+SHADE_ADD = ((0, 0, 0), (0, 0, 0), (0, 0, 0), (8, 7, 12), (85, 85, 85), (250, 250, 245), (20, 16, 24), (245, 140, 160),
+             (18, 22, 0), (-4, -8, 26), (-2, -4, 14), (-6, -10, 18), (240, 232, 220), (196, 186, 190), (150, 140, 152),
+             (90, 78, 92), (92, 64, 58), (48, 32, 34), (36, 24, 28), (26, 18, 24), (-3, -6, 18), (22, 14, 20),
+             (250, 170, 175), (210, 120, 140), (-2, -3, 10), (115, 66, 77))
+# Renard de profil en pixels fins (24x18, deux fois la résolution des mammifères) : même place à l'écran que le renard
+# 12x10, mais dessiné en courbes puis réduit (outil vfox.py, hors dépôt). Deux images de course : extension, regroupement.
+# Codes en base 36 (voir SHADE_*). Utilisé dès le niveau de détail x2 ; en x1, le renard 12x10 reste.
+FOX_FINE = (('........................',
+              '................o...a...',
+              '...............o9o.a8a..',
+              '...............o99a8ba..',
+              '...............o9181ba..',
+              'ffaaaaaaaaaaaaaa811168al',
+              '55888888888888891cccbb86',
+              'ccb11111111111119ccdddll',
+              'ddbbb11111111111199lll..',
+              'lllbb11111111b11cbl.....',
+              '...ll8bb1bbbbdcbc9o.....',
+              '.....b11bbbbblbbbk9o....',
+              '....a81k9llll.llbbkkoo..',
+              '...l81k9l.......lbbik9..',
+              '...gik9l.........lllil..',
+              '...ll9l.............l...',
+              '.....l..................',
+              '........................'),
+             ('........................',
+              '................oo..a...',
+              '...............o99aa8a..',
+              '...............o9988ba..',
+              '...............a8111ba..',
+              '.aaaaaaaaaaaaaa9111168al',
+              'f8888888888888819cccdb86',
+              '5cb111111111111119ddllll',
+              'ccbbb111111111111bll....',
+              'ddlbbb1111111b11cl......',
+              'll.llbbbbbbbbdcbdf......',
+              '.....l81bbbbblbbl.......',
+              '......8blllll.lb8.......',
+              '......8b.......l8l......',
+              '......gb........ig......',
+              '......il........li......',
+              '......l..........l......',
+              '........................'))
 
 # Végétaux, au stade épanoui ; les deux premiers stades de croissance s'en déduisent en réduisant (Art._plants).
 # Tailles choisies face au lapin 12x10 : l'herbe haute le dépasse, le buisson le cache, les arbres le dominent.
@@ -262,7 +307,7 @@ EGG = ("..333..",              # œuf de dinosaure : coquille blanche, taches de
 
 
 def _grid(rows):
-    return [[0 if ch == "." else int(ch) for ch in row] for row in rows]
+    return [[0 if ch == "." else int(ch, 36) for ch in row] for row in rows]
 
 
 def _poses(kind):
@@ -695,6 +740,10 @@ class Art:
             if k > 1:               # double la taille en répétant les pixels : du pixel art net, sans lissage baveux
                 base, dino, egg, bird, small, tall = (b.repeat_interleave(2, -1).repeat_interleave(2, -2)
                                                       for b in (base, dino, egg, bird, small, tall))
+            if k == 2:              # renard de profil : ses vrais pixels fins, posés au pied d'une grille 20x24
+                base = base.clone()
+                base[1, VIEWS.index("profil")] = 0
+                base[1, VIEWS.index("profil"), :, -len(FOX_FINE[0]):] = t([_grid(f) for f in FOX_FINE])
             self.lod[k] = dict(bodies=[(self._scale(base, s), self._scale(dino, s), self._scale(bird, s)) for s in (0.65, 1.0, 1.35)],
                                egg=egg[0], small=small, tall=tall)
         self.shade_mul, self.shade_add = t(SHADE_MUL), t(SHADE_ADD).float()
