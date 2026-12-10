@@ -746,7 +746,10 @@ def gore_checks(w, v):
         w.hp[j], w.energy[j], w.water[j], w.z[j], w.wing[j] = HP_PER_SIZE * w.size[j], 80.0, 1.0, 0.0, 0.0
     w.pos[dinos] = w.pos[prey] - torch.tensor([0.5, 0.0], device=w.dev)
     w.energy[a], w.hp[b] = -1.0, -1.0                           # épuisement ; PV à zéro sans morsure = le feu
+    # Sans cachettes pour ce pas : cachée dans un buisson, la proie n'était tuée qu'à ~68 % (échec selon le tirage, sur CUDA)
+    w.cover = (torch.arange(C.WW * C.WH, device=w.dev), torch.full((C.WW * C.WH,), float("inf"), device=w.dev))
     w.step()
+    w.cover = None                                              # recalculée au pas suivant
     cell = lambda j: int(w._cell(w.pos[j:j + 1]))
     assert int(w.gore_kind[cell(a)]) == DEATH_HUNGER and int(w.death_cause[a]) == DEATH_HUNGER and int(w.gore_kind[cell(b)]) == DEATH_FIRE
     assert int(w.gore_kind[cell(prey)]) == DEATH_PRED and abs(float(w.gore_dir[cell(prey)])) < 0.3, float(w.gore_dir[cell(prey)])
