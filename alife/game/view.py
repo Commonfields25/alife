@@ -1115,7 +1115,8 @@ class View:
 
     def _draw_gore(self, img, x0, y0, sx, k):
         """Traces de mort des cellules visibles : chaque gabarit (art.gore) est tourné selon la direction notée par la
-        simulation, posé couche par couche, et vieillit (sang frais -> brun, chairs -> os) avant de s'effacer."""
+        simulation (sauf ses lignes en repère fixe : fumée, flammes, bulles montent à l'écran), posé couche par couche ;
+        chaque ligne passe de sa couleur de début à sa couleur de fin sur sa propre durée, et le tout s'efface à la fin."""
         w, d, cols, ph = self.world, self.world.dev, self.W, self.H
         gx = torch.arange(math.floor(x0 / sx) - 2, math.ceil((x0 + cols) / sx) + 2, device=d)
         gy = torch.arange(math.floor(y0 / sx) - 2, math.ceil((y0 + ph) / sx) + 2, device=d)
@@ -1130,20 +1131,22 @@ class View:
         kind, frac = w.gore_kind[c].long()[:, None], age / GORE_STEPS
         co, si = w.gore_dir[c].cos()[:, None], w.gore_dir[c].sin()[:, None]
         flip = torch.where(torch.frac(c * 0.618034) > 0.5, 1.0, -1.0)[:, None]     # miroir selon la cellule : traces variées
-        fade = ((1 - frac) / 0.2).clamp(max=1.0)
+        fade = ((1 - frac) / 0.15).clamp(max=1.0)
         block = torch.arange(k, device=d)
         for g in self.art.gore:
-            u, v = g[:, 2], g[:, 3] * flip
+            fixed = g[:, 15] > 0
+            u, v = g[:, 2], torch.where(fixed, g[:, 3], g[:, 3] * flip)
             seed = torch.frac(torch.sin(c[:, None] * 12.9898 + torch.arange(len(g), device=d) * 78.233) * 43758.5453).abs()
             live = (kind == g[:, 0].long()) & (frac >= g[:, 11]) & (frac < g[:, 12]) & (age >= g[:, 13]) & (seed < g[:, 14])
             i, r = live.nonzero().unbind(1)
             if not i.numel():
                 continue
-            x = px[i, 0] + (u[r] * co[i, 0] - v[i, r] * si[i, 0]).round().long() * k
-            y = py[i, 0] + (u[r] * si[i, 0] + v[i, r] * co[i, 0]).round().long() * k
+            cr, sr = torch.where(fixed[r], 1.0, co[i, 0]), torch.where(fixed[r], 0.0, si[i, 0])
+            x = px[i, 0] + (u[r] * cr - v[i, r] * sr).round().long() * k
+            y = py[i, 0] + (u[r] * sr + v[i, r] * cr).round().long() * k
             x = (x[:, None, None] + block.view(1, 1, -1)).expand(-1, k, k).reshape(-1)
             y = (y[:, None, None] + block.view(1, -1, 1)).expand(-1, k, k).reshape(-1)
-            f = frac[i] ** 0.7
+            f = ((frac[i] - g[r, 11:12]) / (g[r, 12:13] - g[r, 11:12]).clamp(min=1e-6)).clamp(0, 1)
             rgb = (g[r, 4:7] * (1 - f) + g[r, 7:10] * f).repeat_interleave(k * k, 0)
             a = (g[r, 10:11] * fade[i]).repeat_interleave(k * k, 0)
             ok = (x >= 0) & (x < cols) & (y >= 0) & (y < ph)

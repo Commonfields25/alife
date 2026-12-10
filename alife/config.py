@@ -153,6 +153,8 @@ DEATH_TEXT = {DEATH_PRED: "Elle a été dévorée par un prédateur.", DEATH_HUN
               DEATH_COLD: "Elle est morte de froid dans le blizzard.", DEATH_SICK: "Elle a succombé à la maladie.",
               DEATH_DROWN: "Elle s'est noyée, à bout de forces."}
 GORE_STEPS = 180
+# Six étapes par trace, en fractions de GORE_STEPS : impact (0-1), décomposition ou dissipation (2-3), état final (4-5)
+GORE_T = (0.0, 0.08, 0.22, 0.39, 0.56, 0.78, 1.0)
 CRY_RADIUS, CRY_STEPS, CRY_COOLDOWN = 15.0, 45, 5.0   # cri d'alerte : portée, durée de la fuite (pas), recharge (s)
 GOTO_REACH = 1.2                           # clic sur la carte : distance à laquelle la créature incarnée est arrivée
 POWER_NAMES = {"FOOD": "Manne", "RAIN": "Pluie", "PREDATOR": "Renards", "DROUGHT": "Sécheresse", "FIRE": "Incendie",

@@ -730,7 +730,7 @@ def gore_checks(w, v):
         else:                                                   # épuisement : un corps, aucune projection autour
             ring = torch.zeros_like(ink)
             ring[v.H // 2 - 30:v.H // 2 + 30, v.W // 2 - 30:v.W // 2 + 30] = True
-            ring[v.H // 2 - 10:v.H // 2 + 10, v.W // 2 - 10:v.W // 2 + 10] = False
+            ring[v.H // 2 - 16:v.H // 2 + 16, v.W // 2 - 16:v.W // 2 + 16] = False
             assert int(ink.sum()) > 0 and not bool((ink & ring).any())
     v.image()                                                   # rendu complet : sans erreur
     w.alive[dinos] = False                                      # la meute s'en va : elle ne chassera pas la vieille
@@ -769,19 +769,27 @@ def gore_checks(w, v):
                 w.energy[q], w.water[q] = keep[q], 1.0 if q != thirsty else 0.0
     w.storm = None
     w.controls.clear()
-    # Chaque cause a son dessin : 20 pas après la mort, les images diffèrent deux à deux
+    # Chaque cause a son dessin, et chacune de ses six étapes diffère des autres (aucune image figée)
     kinds = sorted(DEATH_TEXT) + [DEATH_EGG]
     px, py = float(w.cell_x[dry]), float(w.cell_y[dry])
     x0, y0 = round(px * sx) - v.W // 2, round(py * sx) - v.H // 2
     seen = []
     for kd in kinds:
-        w._gore_reset()
-        w.gore_kind[dry], w.gore_t[dry] = kd, w.step_count - 20
-        img.zero_()
-        v._draw_gore(img, x0, y0, sx, 2)
-        assert float(img.sum()) > 0, kd
-        assert all(not torch.equal(img, other) for other in seen), kd
-        seen.append(img.clone())
+        stages = []
+        for n in range(6):
+            w._gore_reset()
+            w.gore_kind[dry], w.gore_t[dry] = kd, w.step_count - round((GORE_T[n] + GORE_T[n + 1]) / 2 * GORE_STEPS)
+            img.zero_()
+            v._draw_gore(img, x0, y0, sx, 2)
+            assert n == 5 or float(img.sum()) > 0, kd               # la dernière étape peut s'effacer (noyade)
+            assert all(not torch.equal(img, other) for other in stages), (kd, n)
+            stages.append(img.clone())
+        assert all(not torch.equal(stages[1], other) for other in seen), kd
+        seen.append(stages[1])
+    # Même anatomie au départ : à l'instant de la mort, toutes les causes posent le même corps (l'œuf n'en a pas)
+    table = torch.cat(v.art.gore)
+    start = lambda kd: sorted(map(tuple, table[(table[:, 0] == kd) & (table[:, 1] == 2) & (table[:, 11] == 0)][:, 2:4].tolist()))
+    assert all(len(start(kd)) > 20 and start(kd) == start(DEATH_PRED) for kd in sorted(DEATH_TEXT))
     w._gore_reset()
 
 
