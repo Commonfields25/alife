@@ -165,6 +165,7 @@ GORE_T = (0.0, 0.08, 0.22, 0.39, 0.56, 0.78, 1.0)
 LOOT = {DEATH_PRED: "viande", DEATH_HUNGER: "crâne", DEATH_THIRST: "peau", DEATH_COLD: "glaçon", DEATH_SICK: "glande",
         DEATH_DROWN: "œil", DEATH_FIRE: "braise", DEATH_OLD: "dentier", DEATH_METEOR: "minerai", DEATH_EGG: "coquille"}
 LOOT_STEPS, LOOT_DELAY, LOOT_REACH, LOOT_PULL = 900, 15, 2.6, 4
+GORE_LAYERS = 8      # 0 sol, 1 contours, 2 corps, 3 détails, 4 voiles (glace, flammes), 5 particules, 6-7 butin (contour, objet)
 CRY_RADIUS, CRY_STEPS, CRY_COOLDOWN = 15.0, 45, 5.0   # cri d'alerte : portée, durée de la fuite (pas), recharge (s)
 GOTO_REACH = 1.2                           # clic sur la carte : distance à laquelle la créature incarnée est arrivée
 POWER_NAMES = {"FOOD": "Manne", "RAIN": "Pluie", "PREDATOR": "Renards", "DROUGHT": "Sécheresse", "FIRE": "Incendie",

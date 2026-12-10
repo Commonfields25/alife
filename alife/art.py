@@ -310,7 +310,6 @@ GORE_LOOT = {
     DEATH_METEOR: (("..1..", ".121.", "11231", ".131.", "..3.."), ((132, 72, 204), (206, 176, 255), (244, 114, 182))),      # minerai gluant
     DEATH_EGG: (("..111..", ".12111.", "1211131", "1113111", "1.1.3.1"), ((244, 228, 176), (255, 255, 255), (190, 20, 30))),   # demi-coquille
 }
-GORE_LAYERS = 8      # 0 sol, 1 contours, 2 corps, 3 détails, 4 voiles (glace, flammes), 5 particules, 6-7 butin (contour, objet)
 
 
 def _gore_table():

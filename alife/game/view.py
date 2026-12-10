@@ -1159,7 +1159,7 @@ class View:
         self.pull = [kind, c, LOOT_PULL]
         self.message = "BUTIN : +1 %s, ramassé au passage" % LOOT[kind]
 
-    def _draw_gore(self, img, x0, y0, sx, k):
+    def _draw_gore(self, img, x0, y0, sx, k, layers=range(GORE_LAYERS)):
         """Traces de mort des cellules visibles : chaque gabarit (art.gore) est tourné selon la direction notée par la
         simulation (sauf ses lignes en repère fixe : fumée, flammes, bulles, butin), posé couche par couche ; chaque ligne
         passe de sa couleur de début à sa couleur de fin sur sa propre durée, et la trace s'efface à la fin. Le butin
@@ -1179,7 +1179,7 @@ class View:
         if self.possess and self.follow >= 0:
             fx, fy = float(w.pos[self.follow, 0]), float(w.pos[self.follow, 1])
             near = (w.torus_dist(w.cell_x[c], w.cell_y[c], fx, fy) < 2 * LOOT_REACH)[:, None]
-            if self.pull:                                           # l'objet ramassé : une trace de plus, butin seul, en route
+            if self.pull and GORE_LAYERS - 1 in layers:             # l'objet ramassé : une trace de plus, butin seul, en route
                 pk, pc, left = self.pull
                 self.pull = [pk, pc, left - 1] if left > 1 else None
                 to_px = lambda v, cam, size, o: math.floor((cam + (v - cam + size / 2) % size - size / 2) * sx) - o
@@ -1200,7 +1200,7 @@ class View:
         blink, bob = torch.floor(age / 12) % 2 == 0, (torch.floor(age / 15) % 2).long()
         block = torch.arange(k, device=d)
         gold = torch.tensor([255.0, 215.0, 0.0], device=d)
-        for g in self.art.gore:
+        for g in (self.art.gore[n] for n in layers):
             fixed, item = g[:, 15] > 0, g[:, 17] > 0
             u, v = g[:, 2], torch.where(fixed, g[:, 3], g[:, 3] * flip)
             seed = torch.frac(torch.sin(c[:, None] * 12.9898 + torch.arange(len(g), device=d) * 78.233) * 43758.5453).abs()
@@ -1352,7 +1352,7 @@ class View:
                               (stony & (n2 > 0.982) & (n1 < 0.6), (128.0, 130.0, 138.0), 0.7),
                               ((w.meat[cell] > 4.0) & (n2 > 0.55), (196.0, 186.0, 166.0), 1.0)):
                 img = torch.where(m[:, None], img * (1 - a) + T(*rgb) * a, img)
-            self._draw_gore(img, x0, y0, sx, lod)                  # traces de mort, sous les créatures
+            self._draw_gore(img, x0, y0, sx, lod, range(GORE_LAYERS - 2))   # traces de mort, sous les créatures
         flames = w.fire[cell]
 
         def to_screen(pos, margin=24):
@@ -1363,6 +1363,7 @@ class View:
         eyes = None
         if sprites:
             px, py, eyes = self._draw_scene(img, to_screen, lod, light < 0.35)
+            self._draw_gore(img, x0, y0, sx, lod, range(GORE_LAYERS - 2, GORE_LAYERS))   # butin : par-dessus arbres et créatures
         embers = None
         if w.fire_on:                                               # flammes vacillantes, fumée qui monte, braises
             flick = torch.frac(n1 * 7.0 + t * 0.37)
