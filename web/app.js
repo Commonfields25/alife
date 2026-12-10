@@ -60,7 +60,7 @@ Personnage : clic sur la carte = y aller (repère au sol) · flèches = aller ve
   A décoller / atterrir, si ta créature a des ailes. En vol : on passe l'eau et la montagne, mais on ne mange, ne boit
   ni ne s'accouple ; seul un volant peut attaquer un volant. Énergie basse : atterrissage forcé.
 Partout : Espace pause · + / − vitesse · T warp · S sauver · L charger · N scénario · V timelapse · C carte · R nouveau monde
-Quête « L'Odyssée de la Lignée » (serveur lancé avec --partie) : 4 actes, suis la balise dorée ; K nouvelle partie.`;
+Quête « L'Odyssée de la Lignée » : 4 actes, suis la balise dorée ; K nouvelle partie (bilan et Rejouer à la fin). Survie libre : serveur lancé avec --libre.`;
 addEventListener('click', ev => { if (!$('menu').contains(ev.target) && ev.target !== $('menu-btn')) $('menu').classList.remove('open'); });
 let saved = ''; try { saved = localStorage.getItem('alife-name') || ''; } catch (e) {}
 $('name').value = saved;
@@ -192,6 +192,13 @@ function phud() {
     $('ph-alert').className = a ? 'on ' + a.kind : '';
     if (a) { $('ph-alert-text').textContent = a.text; $('ph-alert-bar').firstChild.style.width = (Math.max(0, Math.min(1, a.frac)) * 100) + '%'; }
   }
+  const e = p && p.end, key = e ? e.title + e.lines.join() : '';
+  if ($('ph-end').dataset.k !== key) {                 // écran de fin : redessiné seulement quand le bilan change
+    $('ph-end').dataset.k = key;
+    $('ph-end').className = 'panel' + (e ? ' on' + (e.won ? ' won' : '') : '');
+    if (e) { $('ph-end').querySelector('h2').textContent = e.title;
+      $('ph-end').querySelector('ul').replaceChildren(...e.lines.map(t => Object.assign(document.createElement('li'), {textContent: t}))); }
+  }
   if (hdr.possess && armed) arm(null);
   // Boutons : le corps quand on est incarné, les pouvoirs en dieu (I passe de l'un à l'autre)
   const btn = (c, k, label, extra = '', cls = '', off = false) =>
@@ -226,6 +233,7 @@ $('ph-bar').onclick = ev => {
   if (RADIUS[b.dataset.a] !== undefined && !isChar()) arm(b.dataset.a);   // dieu : on vise, puis clic ; incarné : à ses pieds
   else send(b.dataset.a);
 };
+$('ph-end').querySelector('button').onclick = () => send('PARTIE');
 // Aperçu au sol du pouvoir armé : un cercle de la taille de sa zone d'effet, sous la souris
 function aim() {
   const el = $('aim'), c = armed;

@@ -9,14 +9,14 @@
 .EXAMPLE
     pwsh -File .\lancer_alife.ps1
     pwsh -File .\lancer_alife.ps1 -Taille medium
-    pwsh -File .\lancer_alife.ps1 -Partie          # prototype : quête en 4 actes en ère glaciaire, avec télémétrie
+    pwsh -File .\lancer_alife.ps1 -Libre           # survie libre (bac à sable) au lieu de la partie en 4 actes
 #>
 param(
     [string]$Hote = 'hermes',
     [string]$Compte = 'noe',
     [int]$Port = 8766,
     [ValidateSet('small', 'medium', 'large')][string]$Taille = 'large',
-    [switch]$Partie
+    [switch]$Libre
 )
 
 $url = "http://localhost:$Port/"
@@ -34,7 +34,7 @@ function Show-Erreur([string]$Texte) {
 
 if (-not (Test-Jeu)) {
     # Jeu déjà lancé sur hermes (nohup, voir CLAUDE.md) : on ne garde que le tunnel ; sinon on le lance (bash : le shell de hermes est fish)
-    $jeu = ".venv/bin/python alife_server.py --size $Taille --host 127.0.0.1 --port $Port" + $(if ($Partie) { ' --partie' } else { '' })
+    $jeu = ".venv/bin/python alife_server.py --size $Taille --host 127.0.0.1 --port $Port" + $(if ($Libre) { ' --libre' } else { '' })
     $distant = "bash -c 'cd ~/alife; ss -ltn | grep -q :$Port && exec sleep infinity; exec $jeu'"
     $ssh = Start-Process ssh -PassThru -WindowStyle Minimized -ArgumentList (
         "-t -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -L ${Port}:127.0.0.1:${Port} $Compte@$Hote `"$distant`"")
