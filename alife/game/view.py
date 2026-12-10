@@ -18,7 +18,8 @@ DIGITS = {1: ("010", "110", "010", "010", "111"), 2: ("111", "001", "111", "100"
 # Icônes d'état au-dessus de la créature incarnée : danger (!), prête à s'accoupler (éclair), froid (goutte)
 ICONS = {"danger": (("010", "010", "010", "000", "010"), (255, 80, 80)),
          "ready": (("001", "010", "111", "010", "100"), (255, 230, 60)),
-         "cold": (("010", "010", "111", "111", "010"), (120, 190, 255))}
+         "cold": (("010", "010", "111", "111", "010"), (120, 190, 255)),
+         "hungry": (("010", "111", "111", "111", "010"), (255, 150, 60))}      # au-dessus des membres affamés de sa lignée
 
 
 def _fit(segments, cols):
@@ -1138,7 +1139,24 @@ class View:
                 x, y = px[own] + dx, py[own] - 12 * k
                 ok = (x >= 0) & (x < cols) & (y >= 0) & (y < ph)
                 img[(y * cols + x)[ok]] = colors[ok]
+        sel = (self._hungry_kin() & vis).nonzero().squeeze(1)       # faim de sa lignée : une icône au-dessus de la tête
+        if sel.numel():
+            rows, rgb = ICONS["hungry"]
+            pat = torch.tensor([[b == "1" for b in r] for r in rows], device=d).repeat_interleave(k, 0).repeat_interleave(k, 1)
+            t = pat[None].expand(sel.numel(), -1, -1)
+            idx, ok = cells(t, px[sel] + 4 * k, py[sel] - 14 * k - (w.z[sel] * 10 * k).round().long())
+            img[idx[ok & t]] = torch.tensor(rgb, device=d).float()
         return px, py, eyes
+
+    def _hungry_kin(self):
+        """Membres affamés de sa lignée, hors créature incarnée (elle a sa jauge) et partenaires numérotés (place prise)."""
+        w = self.world
+        m = w.alive & (w.egg == 0) & (w.owner == self.lid) & (w.energy < HUNGRY_E) & (self.lid > 0)
+        if self.possess and self.follow >= 0:
+            m[self.follow] = False
+        for j, *_ in self.mate_marks():
+            m[j] = False
+        return m
 
     def _loot(self):
         """Butin des traces de mort : la créature incarnée le ramasse en passant, au sol, s'il reste de la place au sac."""

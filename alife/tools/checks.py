@@ -626,7 +626,12 @@ def selftest(args, device):
     # Cri d'alerte : un membre de la lignée à portée fuit dans la direction de la créature incarnée, puis son cerveau reprend
     if bool(w.alive[j]) and ux.view.possess:
         m = next(k for k in (w.alive & (w.egg == 0)).nonzero().squeeze(1).tolist() if k != j and k not in w.controls)
-        w.owner[m], w.energy[m] = ux.view.lid, 150.0
+        w.owner[m], w.energy[m] = ux.view.lid, HUNGRY_E - 1
+        kin = ux.view._hungry_kin()                             # icône de faim : sa lignée, pas la créature incarnée
+        assert bool(kin[m]) and not bool(kin[j])
+        ux.view.image()
+        w.energy[m] = 150.0
+        assert not bool(ux.view._hungry_kin()[m])
         w.pos[m] = w._wrap(w.pos[j:j + 1] + 3.0)[0]
         server._command(ux, "CRY")
         assert m not in w.controls and int(w.flee_until[m]) > w.step_count and "CRI D'ALERTE" in ux.view.message, ux.view.message
