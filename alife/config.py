@@ -85,7 +85,8 @@ PLAYER_COLORS = ((255, 230, 60), (90, 220, 255), (255, 120, 200), (140, 255, 120
 SAVE_FILE, STATS_FILE, TIMELAPSE_DIR = "alife_save.pt", "alife_stats.csv", "timelapse"
 PLAYERS_FILE = "alife_players.json"
 # Personnage incarné : ressources récoltées, puis objets fabriqués au camp. Chaque objet monte de niveau (coût x niveau visé).
-RESOURCES = ("bois", "pierre", "fibre", "viande", "peau", "herbe", "baume")   # herbe médicinale ; baume fabriqué
+RESOURCES = ("bois", "pierre", "fibre", "viande", "peau", "herbe", "baume",   # herbe médicinale ; baume fabriqué
+             "crâne", "glaçon", "glande", "œil", "braise", "dentier", "minerai", "coquille")   # butin des traces de mort
 #         clé        nom        coût du niveau 1            effet par niveau
 ITEMS = (("lance",   "Lance",   {"bois": 2, "pierre": 1},   "+40 % de force de chasse"),
          ("manteau", "Manteau", {"peau": 2, "fibre": 1},    "-12 % de dépense au froid"),
@@ -145,9 +146,26 @@ ONBOARD = (("manger", "Clique sur l'herbe pour y aller et manger, jusqu'à ce qu
            ("pouvoir", "Passe en Mode Dieu (I), clique sur un pouvoir en bas, puis sur ton troupeau"))
 WAVE_SPEED = 0.5                             # Manne, Pluie : avancée du front de pousse, en unités par pas (~1 s pour 14)
 METEOR_PUSH, SCAR_STEPS = 6.0, 900           # onde de choc du météore (unités au centre) ; cratère fumant 30 s
-# Traces de mort (affichage) : cause notée par cellule, effacée au bout de GORE_STEPS pas (6 s : sang frais -> brun -> os)
-DEATH_PRED, DEATH_EXHAUST, DEATH_FIRE, DEATH_OLD, DEATH_METEOR = 1, 2, 3, 4, 5   # épuisement = faim, soif, froid, maladie
+# Traces de mort (affichage) : cause notée par cellule, effacée au bout de GORE_STEPS pas (6 s : sang frais -> brun -> os).
+# Une énergie nulle a une seule cause affichée, dans cet ordre : noyade (morte dans l'eau), maladie, froid (sous un blizzard),
+# soif (à sec), sinon faim. Un œuf mangé laisse une coquille, pas une carcasse.
+DEATH_PRED, DEATH_HUNGER, DEATH_FIRE, DEATH_OLD, DEATH_METEOR = 1, 2, 3, 4, 5
+DEATH_THIRST, DEATH_COLD, DEATH_SICK, DEATH_DROWN, DEATH_EGG = 6, 7, 8, 9, 10
+DEATH_TEXT = {DEATH_PRED: "Elle a été dévorée par un prédateur.", DEATH_HUNGER: "Elle est morte de faim.",
+              DEATH_FIRE: "Elle a brûlé dans l'incendie.", DEATH_OLD: "Elle est morte de vieillesse.",
+              DEATH_METEOR: "Elle a été vaporisée par un météore.", DEATH_THIRST: "Elle est morte de soif.",
+              DEATH_COLD: "Elle est morte de froid dans le blizzard.", DEATH_SICK: "Elle a succombé à la maladie.",
+              DEATH_DROWN: "Elle s'est noyée, à bout de forces."}
 GORE_STEPS = 180
+# Six étapes par trace, en fractions de GORE_STEPS : impact (0-1), décomposition ou dissipation (2-3), état final (4-5)
+GORE_T = (0.0, 0.08, 0.22, 0.39, 0.56, 0.78, 1.0)
+# Butin : chaque trace laisse un objet dès l'étape 4, que la créature incarnée ramasse en passant dessus (au sol, sac non
+# plein), sans clic. LOOT_STEPS : il reste 30 s ; LOOT_DELAY : pas avant 0,5 s (le temps de voir la mort) ; LOOT_REACH :
+# portée, 1,5 fois le dessin ; LOOT_PULL : images pendant lesquelles l'objet file vers la créature.
+LOOT = {DEATH_PRED: "viande", DEATH_HUNGER: "crâne", DEATH_THIRST: "peau", DEATH_COLD: "glaçon", DEATH_SICK: "glande",
+        DEATH_DROWN: "œil", DEATH_FIRE: "braise", DEATH_OLD: "dentier", DEATH_METEOR: "minerai", DEATH_EGG: "coquille"}
+LOOT_STEPS, LOOT_DELAY, LOOT_REACH, LOOT_PULL = 900, 15, 2.6, 4
+GORE_LAYERS = 8      # 0 sol, 1 contours, 2 corps, 3 détails, 4 voiles (glace, flammes), 5 particules, 6-7 butin (contour, objet)
 CRY_RADIUS, CRY_STEPS, CRY_COOLDOWN = 15.0, 45, 5.0   # cri d'alerte : portée, durée de la fuite (pas), recharge (s)
 GOTO_REACH = 1.2                           # clic sur la carte : distance à laquelle la créature incarnée est arrivée
 POWER_NAMES = {"FOOD": "Manne", "RAIN": "Pluie", "PREDATOR": "Renards", "DROUGHT": "Sécheresse", "FIRE": "Incendie",

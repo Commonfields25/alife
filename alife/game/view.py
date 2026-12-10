@@ -50,6 +50,7 @@ class View:
         self.follow_age = 0             # âge de la créature suivie au dernier rendu : s'il baisse, sa place a été reprise
         self.floats, self.float_id = [], 0
         self.hover, self.death = None, None
+        self.pull = None                                            # butin ramassé, en route vers la créature : [cause, cellule, images restantes]
         self.tuto_origin, self.rained = None, False
         self.partie = None              # prototype --partie : la quête de ce joueur
         self.mating = None              # choix du partenaire en cours : {"ids": [...], "until": échéance}
@@ -894,6 +895,7 @@ class View:
         if self.web and self.partie is None and not self.spawned and now - self.born > 1.5:   # pseudo reçu (ou pas) : on arrive
             self.spawn()
         self._walk()
+        self._loot()
         # Pilote automatique : incarné, immobile et sans action depuis IDLE_SECONDS, son cerveau reprend la main (elle broute
         # et fuit comme les autres) ; le premier clic ou la première flèche la rend au joueur (steer)
         c = self.world.controls.get(self.follow) if self.possess and self.partie is None else None
@@ -963,8 +965,8 @@ class View:
     def _died(self, i, replaced):
         """La créature incarnée est morte : sac perdu, le reste demeure, et on propose des descendants."""
         w, p = self.world, self.profile
-        cause = ("Elle est morte." if replaced else "Elle a été tuée (prédateur, météore ou incendie)." if float(w.energy[i]) > 0
-                 else "Elle est morte d'épuisement (faim, soif, froid ou maladie).")
+        kind = int(w.death_cause[i])                         # notée par la simulation ; 0 : place reprise sans mort notée
+        cause = DEATH_TEXT.get(kind, "Elle est morte.")
         lost = {r: n for r, n in p.carry.items() if n}
         for r in RESOURCES:
             p.carry[r] = 0
@@ -987,7 +989,7 @@ class View:
         self.death = dict(cause=cause, lost=lost, stock={r: n for r, n in p.stock.items() if n},
                           items={n: p.items[k] for k, n, *_ in ITEMS if p.items[k]}, camp=p.camp is not None, options=options)
         self.message = "MORT : " + cause[:-1].lower().replace("elle ", "ta créature ", 1) + " ; ton sac est perdu"
-        self._log("mort", cause="vieillesse ou remplacee" if replaced else "tuee" if float(w.energy[i]) > 0 else "epuisement",
+        self._log("mort", cause=kind,
                   vie_s=self._incarn_seconds(), age=int(w.age[i]) if not replaced else -1, faim_s=round(self.hungry_steps / 30, 1))
         self.possess = False                                # déjà comptée : release() ne la note pas une seconde fois
         if options and options[0]["mine"]:                  # pas d'écran d'arrêt : on continue aussitôt dans sa lignée
@@ -1134,39 +1136,88 @@ class View:
                 img[(y * cols + x)[ok]] = colors[ok]
         return px, py, eyes
 
-    def _draw_gore(self, img, x0, y0, sx, k):
+    def _loot(self):
+        """Butin des traces de mort : la créature incarnée le ramasse en passant, au sol, s'il reste de la place au sac."""
+        w, p, i = self.world, self.profile, self.follow
+        if not self.possess or i < 0 or not bool(w.alive[i]) or float(w.z[i]) > 0 or sum(p.carry.values()) >= p.capacity():
+            return
+        x, y, r = float(w.pos[i, 0]), float(w.pos[i, 1]), math.ceil(LOOT_REACH)
+        o = torch.arange(-r, r + 1, device=w.dev)
+        cells = (((int(y) + o) % C.WH)[:, None] * C.WW + ((int(x) + o) % C.WW)[None, :]).reshape(-1)
+        age = w.step_count - w.gore_t[cells]
+        hit = (w.gore_loot[cells] & (w.gore_kind[cells] > 0) & (age >= LOOT_DELAY) & (age < LOOT_STEPS)
+               & (w.torus_dist(w.cell_x[cells], w.cell_y[cells], x, y) < LOOT_REACH)).nonzero()
+        if not hit.numel():
+            return
+        c = int(cells[hit[0, 0]])
+        kind = int(w.gore_kind[c])
+        w.gore_loot[c] = False
+        if LOOT[kind] == "viande":
+            w.meat[c] = (w.meat[c] - 2.0).clamp(min=0)          # prise sur la carcasse, comme une récolte
+        p.carry[LOOT[kind]] += 1
+        self._float("+1 " + LOOT[kind], (255, 230, 90), float(w.cell_x[c]), float(w.cell_y[c]))
+        self.pull = [kind, c, LOOT_PULL]
+        self.message = "BUTIN : +1 %s, ramassé au passage" % LOOT[kind]
+
+    def _draw_gore(self, img, x0, y0, sx, k, layers=range(GORE_LAYERS)):
         """Traces de mort des cellules visibles : chaque gabarit (art.gore) est tourné selon la direction notée par la
-        simulation, posé couche par couche, et vieillit (sang frais -> brun, chairs -> os) avant de s'effacer."""
+        simulation (sauf ses lignes en repère fixe : fumée, flammes, bulles, butin), posé couche par couche ; chaque ligne
+        passe de sa couleur de début à sa couleur de fin sur sa propre durée, et la trace s'efface à la fin. Le butin
+        reste net tant qu'il est là, oscille d'un pixel, prend un contour doré à l'approche de la créature incarnée, et
+        file vers elle quand elle le ramasse."""
         w, d, cols, ph = self.world, self.world.dev, self.W, self.H
         gx = torch.arange(math.floor(x0 / sx) - 2, math.ceil((x0 + cols) / sx) + 2, device=d)
         gy = torch.arange(math.floor(y0 / sx) - 2, math.ceil((y0 + ph) / sx) + 2, device=d)
         cell = ((gy % C.WH)[:, None] * C.WW + (gx % C.WW)[None, :]).reshape(-1)
         age = w.step_count - w.gore_t[cell]
-        sel = ((w.gore_kind[cell] > 0) & (age >= 0) & (age < GORE_STEPS)).nonzero().squeeze(1)
-        if not sel.numel():
-            return
+        sel = ((w.gore_kind[cell] > 0) & (age >= 0) & ((age < GORE_STEPS) | (w.gore_loot[cell] & (age < LOOT_STEPS)))).nonzero().squeeze(1)
         c, age = cell[sel], age[sel].float()[:, None]
         px = (torch.floor((gx[sel % len(gx)] + 0.5) * sx) - x0).long()[:, None]
         py = (torch.floor((gy[sel // len(gx)] + 0.5) * sx) - y0).long()[:, None]
-        kind, frac = w.gore_kind[c].long()[:, None], age / GORE_STEPS
+        kind, loot = w.gore_kind[c].long()[:, None], w.gore_loot[c][:, None]
+        near = only = torch.zeros_like(loot)
+        if self.possess and self.follow >= 0:
+            fx, fy = float(w.pos[self.follow, 0]), float(w.pos[self.follow, 1])
+            near = (w.torus_dist(w.cell_x[c], w.cell_y[c], fx, fy) < 2 * LOOT_REACH)[:, None]
+            if self.pull and GORE_LAYERS - 1 in layers:             # l'objet ramassé : une trace de plus, butin seul, en route
+                pk, pc, left = self.pull
+                self.pull = [pk, pc, left - 1] if left > 1 else None
+                to_px = lambda v, cam, size, o: math.floor((cam + (v - cam + size / 2) % size - size / 2) * sx) - o
+                f = 1 - left / (LOOT_PULL + 1)
+                ends = [[to_px(float(a), cam, size, o) for a in (b, e)] for b, e, cam, size, o in
+                        ((w.cell_x[pc], fx, self.cam[0], C.WW, x0), (w.cell_y[pc], fy, self.cam[1], C.WH, y0))]
+                one = lambda v, like: torch.tensor([[v]], device=d, dtype=like.dtype)
+                c = torch.cat([c, one(pc, c)[0]])
+                px, py = (torch.cat([q, one(round(b + (e - b) * f), q)]) for q, (b, e) in zip((px, py), ends))
+                age, kind = torch.cat([age, one(GORE_T[4] * GORE_STEPS + 1, age)]), torch.cat([kind, one(pk, kind)])
+                loot, near, only = (torch.cat([q, one(v, loot)]) for q, v in ((loot, True), (near, True), (only, True)))
+        if not c.numel():
+            return
+        frac = age / GORE_STEPS
         co, si = w.gore_dir[c].cos()[:, None], w.gore_dir[c].sin()[:, None]
         flip = torch.where(torch.frac(c * 0.618034) > 0.5, 1.0, -1.0)[:, None]     # miroir selon la cellule : traces variées
-        fade = ((1 - frac) / 0.2).clamp(max=1.0)
+        fade = ((1 - frac) / 0.15).clamp(max=1.0)
+        blink, bob = torch.floor(age / 12) % 2 == 0, (torch.floor(age / 15) % 2).long()
         block = torch.arange(k, device=d)
-        for g in self.art.gore:
-            u, v = g[:, 2], g[:, 3] * flip
+        gold = torch.tensor([255.0, 215.0, 0.0], device=d)
+        for g in (self.art.gore[n] for n in layers):
+            fixed, item = g[:, 15] > 0, g[:, 17] > 0
+            u, v = g[:, 2], torch.where(fixed, g[:, 3], g[:, 3] * flip)
             seed = torch.frac(torch.sin(c[:, None] * 12.9898 + torch.arange(len(g), device=d) * 78.233) * 43758.5453).abs()
-            live = (kind == g[:, 0].long()) & (frac >= g[:, 11]) & (frac < g[:, 12]) & (age >= g[:, 13]) & (seed < g[:, 14])
+            live = (kind == g[:, 0].long()) & (frac >= g[:, 11]) & (frac < g[:, 12]) & (age >= g[:, 13]) & (seed < g[:, 14]) \
+                & (loot | ~item) & (item | ~only) & (blink | (g[:, 16] == 0))
             i, r = live.nonzero().unbind(1)
             if not i.numel():
                 continue
-            x = px[i, 0] + (u[r] * co[i, 0] - v[i, r] * si[i, 0]).round().long() * k
-            y = py[i, 0] + (u[r] * si[i, 0] + v[i, r] * co[i, 0]).round().long() * k
+            cr, sr = torch.where(fixed[r], 1.0, co[i, 0]), torch.where(fixed[r], 0.0, si[i, 0])
+            x = px[i, 0] + (u[r] * cr - v[i, r] * sr).round().long() * k
+            y = py[i, 0] + ((u[r] * sr + v[i, r] * cr).round().long() - bob[i, 0] * item[r]) * k
             x = (x[:, None, None] + block.view(1, 1, -1)).expand(-1, k, k).reshape(-1)
             y = (y[:, None, None] + block.view(1, -1, 1)).expand(-1, k, k).reshape(-1)
-            f = frac[i] ** 0.7
-            rgb = (g[r, 4:7] * (1 - f) + g[r, 7:10] * f).repeat_interleave(k * k, 0)
-            a = (g[r, 10:11] * fade[i]).repeat_interleave(k * k, 0)
+            f = ((frac[i] - g[r, 11:12]) / (g[r, 12:13] - g[r, 11:12]).clamp(min=1e-6)).clamp(0, 1)
+            rgb = g[r, 4:7] * (1 - f) + g[r, 7:10] * f
+            rgb = torch.where(((g[r, 17] == 2) & near[i, 0])[:, None], gold, rgb).repeat_interleave(k * k, 0)
+            a = (g[r, 10:11] * torch.where(item[r][:, None], 1.0, fade[i])).repeat_interleave(k * k, 0)
             ok = (x >= 0) & (x < cols) & (y >= 0) & (y < ph)
             idx = (y * cols + x)[ok]
             img[idx] = img[idx] * (1 - a[ok]) + rgb[ok] * a[ok]
@@ -1301,7 +1352,7 @@ class View:
                               (stony & (n2 > 0.982) & (n1 < 0.6), (128.0, 130.0, 138.0), 0.7),
                               ((w.meat[cell] > 4.0) & (n2 > 0.55), (196.0, 186.0, 166.0), 1.0)):
                 img = torch.where(m[:, None], img * (1 - a) + T(*rgb) * a, img)
-            self._draw_gore(img, x0, y0, sx, lod)                  # traces de mort, sous les créatures
+            self._draw_gore(img, x0, y0, sx, lod, range(GORE_LAYERS - 2))   # traces de mort, sous les créatures
         flames = w.fire[cell]
 
         def to_screen(pos, margin=24):
@@ -1312,6 +1363,7 @@ class View:
         eyes = None
         if sprites:
             px, py, eyes = self._draw_scene(img, to_screen, lod, light < 0.35)
+            self._draw_gore(img, x0, y0, sx, lod, range(GORE_LAYERS - 2, GORE_LAYERS))   # butin : par-dessus arbres et créatures
         embers = None
         if w.fire_on:                                               # flammes vacillantes, fumée qui monte, braises
             flick = torch.frac(n1 * 7.0 + t * 0.37)

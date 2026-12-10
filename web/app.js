@@ -53,6 +53,7 @@ Personnage : clic sur la carte = y aller (repère au sol) · flèches = aller ve
   U choisir un partenaire, puis clic dessus (ou 1 2 3) : ta créature le rejoint et s'accouple à l'arrivée
   Les pouvoirs se lancent en dieu ; seule la Manne se lance aussi incarné, à tes pieds. Ta lignée a un halo à ta couleur.
   E récolter · G établir le camp, puis y déposer le sac
+  Butin : chaque mort laisse un objet qui scintille (30 s) ; ta créature le ramasse en passant dessus, sans clic
   H manger de la viande · 5 6 7 8 fabriquer lance, manteau, gourde, sac (au camp)
   9 fabriquer un baume (au camp : 2 herbes médicinales, récoltées en forêt ou en prairie, et 1 fibre) · Y soigner (+50 PV)
   A décoller / atterrir, si ta créature a des ailes. En vol : on passe l'eau et la montagne, mais on ne mange, ne boit

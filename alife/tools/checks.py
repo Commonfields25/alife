@@ -701,7 +701,8 @@ def selftest(args, device):
 
 def gore_checks(w, v):
     """Traces de mort : la simulation note la cause (prédation et son sens, épuisement, feu, vieillesse, météore) ;
-    le rendu projette le sang dans le sens du prédateur, et rien autour d'une mort d'épuisement."""
+    le rendu projette le sang dans le sens du prédateur, et rien autour d'une mort de faim. Les morts d'épuisement sont
+    distinguées (noyade, maladie, froid, soif, faim) et chaque cause a un dessin différent des autres."""
     land = ((w.biome != LAC) & (w.biome != MONTAGNE)).nonzero().squeeze(1)
     k = int(land[len(land) // 2])
     x, y = (float(w.cell_x[k]) // HUNT) * HUNT + HUNT / 2, (float(w.cell_y[k]) // HUNT) * HUNT + HUNT / 2   # centre d'une cellule de chasse
@@ -722,7 +723,7 @@ def gore_checks(w, v):
     w.energy[a], w.hp[b] = -1.0, -1.0                           # épuisement ; PV à zéro sans morsure = le feu
     w.step()
     cell = lambda j: int(w._cell(w.pos[j:j + 1]))
-    assert int(w.gore_kind[cell(a)]) == DEATH_EXHAUST and int(w.gore_kind[cell(b)]) == DEATH_FIRE
+    assert int(w.gore_kind[cell(a)]) == DEATH_HUNGER and int(w.death_cause[a]) == DEATH_HUNGER and int(w.gore_kind[cell(b)]) == DEATH_FIRE
     assert int(w.gore_kind[cell(prey)]) == DEATH_PRED and abs(float(w.gore_dir[cell(prey)])) < 0.3, float(w.gore_dir[cell(prey)])
     # Rendu : 4 pixels par unité, sur une image vierge, 30 pas plus tard (les projections ont eu le temps de partir)
     w.gore_t[w.gore_kind > 0] -= 30
@@ -743,7 +744,7 @@ def gore_checks(w, v):
         else:                                                   # épuisement : un corps, aucune projection autour
             ring = torch.zeros_like(ink)
             ring[v.H // 2 - 30:v.H // 2 + 30, v.W // 2 - 30:v.W // 2 + 30] = True
-            ring[v.H // 2 - 10:v.H // 2 + 10, v.W // 2 - 10:v.W // 2 + 10] = False
+            ring[v.H // 2 - 16:v.H // 2 + 16, v.W // 2 - 16:v.W // 2 + 16] = False
             assert int(ink.sum()) > 0 and not bool((ink & ring).any())
     v.image()                                                   # rendu complet : sans erreur
     w.alive[dinos] = False                                      # la meute s'en va : elle ne chassera pas la vieille
@@ -759,6 +760,82 @@ def gore_checks(w, v):
     w.pos[group], w.hp[group] = torch.tensor([x, y], device=w.dev), 50.0
     w.event("METEOR", x, y)
     assert int(w.gore_kind[cell(int(group[0]))]) == DEATH_METEOR
+    # Énergie nulle : une seule cause, dans l'ordre noyade, maladie, froid (blizzard), soif, faim
+    dry = int(((w.biome != LAC) & ~w.near_water & ~w.raining).nonzero().squeeze(1)[0])
+    wet = int((w.biome == LAC).nonzero().squeeze(1)[0])
+    four = (w.alive & (w.egg == 0)).nonzero().squeeze(1)[:4].tolist()
+    assert len(four) == 4
+    thirsty, sick, cold, drowned = four
+    for n, j in enumerate(four):
+        k2 = wet if j == drowned else dry
+        w.pos[j] = torch.tensor([float(w.cell_x[k2]) + 0.5, float(w.cell_y[k2]) + 0.5], device=w.dev)
+        w.controls[j] = [0.0, 0.0, 10]
+        w.energy[j], w.hp[j], w.water[j], w.z[j], w.wing[j], w.sick[j], w.age[j] = -50.0, HP_PER_SIZE, 1.0, 0.0, 0.0, False, 0
+    w.water[thirsty], w.sick[sick] = 0.0, True
+    for j, want in ((thirsty, DEATH_THIRST), (sick, DEATH_SICK), (cold, DEATH_COLD), (drowned, DEATH_DROWN)):
+        keep = {q: w.energy[q].clone() for q in four}           # une à la fois : elles partagent la cellule sèche
+        w.energy[[q for q in four if q != j]] = 80.0
+        w.storm = (float(w.pos[j, 0]), float(w.pos[j, 1]), 3.0, w.step_count + 5) if j == cold else None
+        w.step()
+        assert not bool(w.alive[j]) and int(w.death_cause[j]) == want == int(w.gore_kind[cell(j)]), (want, int(w.death_cause[j]))
+        for q in four:
+            if q != j and bool(w.alive[q]):
+                w.energy[q], w.water[q] = keep[q], 1.0 if q != thirsty else 0.0
+    w.storm = None
+    w.controls.clear()
+    # Chaque cause a son dessin, et chacune de ses six étapes diffère des autres (aucune image figée)
+    kinds = sorted(DEATH_TEXT) + [DEATH_EGG]
+    px, py = float(w.cell_x[dry]), float(w.cell_y[dry])
+    x0, y0 = round(px * sx) - v.W // 2, round(py * sx) - v.H // 2
+    seen = []
+    for kd in kinds:
+        stages = []
+        for n in range(6):
+            w._gore_reset()
+            w.gore_kind[dry], w.gore_t[dry] = kd, w.step_count - round((GORE_T[n] + GORE_T[n + 1]) / 2 * GORE_STEPS)
+            w.gore_loot[dry] = True
+            img.zero_()
+            v._draw_gore(img, x0, y0, sx, 2)
+            assert float(img.sum()) > 0, kd
+            assert all(not torch.equal(img, other) for other in stages), (kd, n)
+            stages.append(img.clone())
+        assert all(not torch.equal(stages[1], other) for other in seen), kd
+        seen.append(stages[1])
+    # Même anatomie au départ : à l'instant de la mort, toutes les causes posent le même corps (l'œuf n'en a pas)
+    table = torch.cat(v.art.gore)
+    start = lambda kd: sorted(map(tuple, table[(table[:, 0] == kd) & (table[:, 1] == 2) & (table[:, 11] == 0)][:, 2:4].tolist()))
+    assert all(len(start(kd)) > 20 and start(kd) == start(DEATH_PRED) for kd in sorted(DEATH_TEXT))
+    # Butin : seul à l'écran après la trace, net (blanc pur du reflet ou de l'objet), disparu une fois ramassé ou périmé
+    for kd in kinds:
+        for age, there, shown in ((GORE_STEPS + 24, True, True), (GORE_STEPS + 24, False, False), (LOOT_STEPS, True, False)):
+            w._gore_reset()
+            w.gore_kind[dry], w.gore_t[dry], w.gore_loot[dry] = kd, w.step_count - age, there
+            img.zero_()
+            v._draw_gore(img, x0, y0, sx, 2)
+            assert bool((img.sum(1) > 0).any()) == shown, (kd, age, there)
+    # Ramassage au passage : pas avant LOOT_DELAY, puis l'objet va au sac une seule fois, avec son texte ; jamais sac plein
+    j = int((w.alive & (w.egg == 0)).nonzero()[0])
+    was = v.follow, v.possess, dict(v.profile.carry)
+    v.follow, v.possess, v.profile.carry = j, True, {r: 0 for r in RESOURCES}
+    w.z[j], here = 0.0, cell(j)
+    w._gore_reset()
+    w.gore_kind[here], w.gore_t[here], w.gore_loot[here] = DEATH_COLD, w.step_count - LOOT_DELAY + 1, True
+    v._loot()
+    assert v.profile.carry["glaçon"] == 0 and bool(w.gore_loot[here])
+    w.gore_t[here] -= 1
+    v.profile.carry["bois"] = v.profile.capacity()
+    v._loot()
+    assert v.profile.carry["glaçon"] == 0 and bool(w.gore_loot[here])              # sac plein : le butin reste
+    v.profile.carry["bois"] = 0
+    v._loot()
+    v._loot()
+    assert v.profile.carry["glaçon"] == 1 and not bool(w.gore_loot[here]) and v.pull and v.floats[-1]["t"] == "+1 glaçon"
+    for _ in range(LOOT_PULL + 1):                              # l'objet file vers la créature, puis c'est fini
+        img.zero_()
+        v._draw_gore(img, x0, y0, sx, 2)
+    assert v.pull is None and set(LOOT.values()) <= set(RESOURCES) and set(LOOT) == set(kinds)
+    v.follow, v.possess, v.profile.carry = was
+    w._gore_reset()
 
 
     # Créature incarnée : une meute de dinosaures ne la tue pas d'un coup (morsure plafonnée, puis répit) ; sauvage, si
