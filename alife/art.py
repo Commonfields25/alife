@@ -320,7 +320,7 @@ def _gore_table():
     pas tournée, v négatif = vers le haut de l'écran : fumée, flammes, bulles, mouches, butin), clignotant (1),
     butin (1 objet, 2 contour : dessinés tant que le butin est là, sans fondu, et qui oscillent d'un pixel)."""
     T, rows = GORE_T, []
-    dark, bone, white, tongue = (24, 24, 24), (245, 240, 225), (255, 255, 255), (236, 110, 150)
+    dark, bone, white, tongue = (30, 20, 24), (245, 240, 225), (255, 255, 255), (236, 110, 150)
     blood, bright, old_blood, guts, acid = (127, 0, 0), (255, 30, 30), (62, 26, 22), (244, 114, 182), (132, 204, 22)
     live = (156, 130, 102)                                           # pelage du corps à l'instant de la mort : le même partout
 
@@ -349,11 +349,13 @@ def _gore_table():
         return pts
 
     def sprite(kind, grid, pal, t0, t1, pal1=None, edge=dark, a=1.0, du=0, dv=0, s=(1, 1), layer=2, **kw):
-        """Pose une grille et son contour sombre d'un pixel (toute case vide voisine d'une case pleine)."""
+        """Pose une grille et son contour sombre d'un pixel (toute case vide voisine d'une case pleine ; pour le butin,
+        les coins aussi : le même contour plein autour de chaque objet)."""
         full = cells(scale(grid, *s))
         for (u, v), ch in full.items():
             put(kind, layer, u + du, v + dv, pal[ch], (pal1 or pal)[ch], a, t0, t1, **kw)
-        for u, v in (grow(set(full)) - set(full)) if edge else ():
+        around = grow(set(full)) | ({(u + i, v + j) for u, v in full for i in (-1, 1) for j in (-1, 1)} if kw.get("loot") else set())
+        for u, v in (around - set(full)) if edge else ():
             put(kind, layer - 1, u + du, v + dv, edge, None, a, t0, t1, **dict(kw, loot=2 * kw.get("loot", 0)))
 
     def halves(grid):
@@ -418,14 +420,16 @@ def _gore_table():
         grid, cols = GORE_LOOT[kind]
         pal = dict(fur(live), **{str(n + 1): c for n, c in enumerate(cols)})
         sprite(kind, grid, pal, T[4], LOOT_STEPS / GORE_STEPS, du=du, dv=dv, layer=7, fixed=1, loot=1)
-        put(kind, 7, len(grid[0]) // 2 + du, -(len(grid) // 2) + dv, white, None, 1.0, T[4], LOOT_STEPS / GORE_STEPS, fixed=1, blink=1, loot=1)
+        put(kind, 7, -(len(grid[0]) // 2) + du, -(len(grid) // 2) + dv, white, None, 1.0, T[4], LOOT_STEPS / GORE_STEPS, fixed=1, blink=1, loot=1)
 
     def crack(kind, pts, t0):
         """Fissure du sol : une ligne brisée, anguleuse, d'un point à l'autre."""
         for (u0, v0), (u1, v1) in zip(pts, pts[1:]):
             n = max(abs(u1 - u0), abs(v1 - v0))
             for k in range(n + 1):
-                put(kind, 0, round(u0 + (u1 - u0) * k / n), round(v0 + (v1 - v0) * k / n), (36, 26, 20), None, 0.8, t0)
+                u, v = round(u0 + (u1 - u0) * k / n), round(v0 + (v1 - v0) * k / n)
+                put(kind, 0, u, v + 1, (214, 190, 140), None, 0.7, t0)                  # lèvre claire : le relief de la terre
+                put(kind, 1, u, v, (36, 26, 20), None, 0.9, t0)
 
     def flame(kind, u, v, t0, t1, tall=1):
         """Flamme en goutte, pointe en haut de l'écran : base orange de 3 pixels, cœur jaune."""
@@ -458,7 +462,7 @@ def _gore_table():
     loot(DEATH_PRED)
     # Faim (squelettique) : le ventre se creuse à l'extrême, peau tendue sur les côtes, tête énorme aux yeux caves ;
     # rien n'est projeté ; butin : le crâne fissuré
-    corpse(DEATH_HUNGER, [live, (140, 124, 104), (118, 104, 88), (96, 84, 72), (82, 72, 62)], grids=(GORE_BODY,) + GORE_HOLLOW)
+    corpse(DEATH_HUNGER, [live, (172, 154, 128), (160, 142, 116), (146, 128, 104), (134, 116, 94)], grids=(GORE_BODY,) + GORE_HOLLOW)
     imprint(DEATH_HUNGER, GORE_HOLLOW[2])
     loot(DEATH_HUNGER)
     # Soif (momifiée) : une énorme langue violette pend jusqu'au sol, le corps se ratatine et se ride comme un raisin sec
@@ -535,8 +539,9 @@ def _gore_table():
     deep, water = (20, 38, 58), (206, 228, 242)
     corpse(DEATH_DROWN, [live, (130, 118, 182), (112, 92, 176), (60, 70, 120), (40, 62, 96)],
            [(1, 1), (1.2, 1.3), (1.35, 1.5), (0.8, 0.8)], [dark, dark, dark, deep], [1, 1, 1, 0.7])
-    for u, v in ((-8, -5), (6, -5), (-8, 3), (6, 3)):
-        bubble(DEATH_DROWN, u, v, 3, water, 0.85, 0.0, T[1])
+    for u, v, size in ((-6, -5, 2), (1, -7, 1), (5, -6, 2)):
+        bubble(DEATH_DROWN, u, v, size, water, 0.9, 0.0, T[1] / 2)
+        bubble(DEATH_DROWN, u, v - 2, size, water, 0.9, T[1] / 2, T[1])
     for n in (1, 2):
         put(DEATH_DROWN, 3, 5 + n, -2, white, None, 1.0, T[n], T[n + 1])               # les yeux sortent de la tête
         put(DEATH_DROWN, 3, 6 + n, -2, dark, None, 1.0, T[n], T[n + 1])
@@ -549,7 +554,7 @@ def _gore_table():
     loot(DEATH_DROWN)
     # Feu (carbonisée vive) : elle s'embrase et se débat, les yeux blancs de panique, puis ce n'est plus qu'une croûte
     # noire craquelée qui laisse voir la chair rouge vif, et de la fumée ; cendres ; butin : un morceau de viande en braise
-    smoke, ash, crust = (128, 124, 120), (156, 152, 146), (30, 26, 26)
+    ash, crust = (176, 172, 166), (30, 26, 26)
     sprite(DEATH_FIRE, GORE_BODY, fur(live), 0.0, T[1])
     for n, (du, dv) in enumerate(((1, -1), (-1, 1), (1, 0))):                    # trois sursauts pendant l'étape 1
         t0, t1 = T[1] + n * (T[2] - T[1]) / 3, T[1] + (n + 1) * (T[2] - T[1]) / 3
@@ -564,8 +569,10 @@ def _gore_table():
         for u, v in ((-4, -1), (-3, 0), (-2, 0), (-1, 1), (1, -1), (2, 0), (3, 0), (0, -1)):
             put(DEATH_FIRE, 3, round(u * (1 if n == 2 else 0.9)), v, c, mul(c, 0.7), 1.0, T[n], T[n + 1])
     flame(DEATH_FIRE, 0, -3, T[2], T[3], 0)
-    rise(DEATH_FIRE, -1, -7, (1, 2), smoke, 0.55, T[2], T[3])
-    rise(DEATH_FIRE, 1, -7, (2, 2), smoke, 0.45, T[3], T[4])
+    rise(DEATH_FIRE, -1, -7, (1, 2), (190, 186, 180), 0.7, T[2], T[3])
+    rise(DEATH_FIRE, 1, -7, (2, 2), (190, 186, 180), 0.7, T[3], T[4])
+    for u in (-1, 0, 1):
+        put(DEATH_FIRE, 3, u, 0, (255, 150, 40), (255, 90, 20), 1.0, T[3], T[4])
     for n in range(6):
         a = n * math.tau / 6 + 0.4
         blob(DEATH_FIRE, 0, round(8 * math.cos(a)), round(6 * math.sin(a)), 1, ash, None, 0.6, T[4], T[5])
@@ -574,7 +581,13 @@ def _gore_table():
     loot(DEATH_FIRE)
     # Vieillesse (flasque) : le pelage grisonne, une poussière dorée s'élève, puis le corps s'affaisse comme une crêpe
     # molle et crache son dentier à côté de lui ; mouches ; butin : le dentier
-    corpse(DEATH_OLD, [live, (160, 154, 146), (178, 172, 162), (140, 132, 120), (112, 104, 94)], [(1, 1), (0.95, 0.95), (1.15, 0.6), (1.25, 0.4)])
+    shut = lambda c: dict(fur(c), **{"7": mul(c, 1.1), "5": dark, "8": white})   # yeux fermés, barbiche blanche
+    old = [live, (176, 170, 160), (192, 186, 176), (204, 198, 188), (196, 190, 180)]
+    sprite(DEATH_OLD, GORE_BODY, fur(live), 0.0, T[1])
+    for n, s in ((1, (1, 0.9)), (2, (1.05, 0.75)), (3, (1.1, 0.6))):           # le dos se voûte, puis elle s'affaisse peu à peu
+        sprite(DEATH_OLD, GORE_BODY, shut(old[n]), T[n], T[n + 1], shut(old[n + 1]), s=s)
+        for u, v in ((4, 2), (5, 2), (4, 3))[:n + 1]:
+            put(DEATH_OLD, 3, u, v - (n > 1), white, None, 1.0, T[n], T[n + 1])
     for k, (u, v) in enumerate(((-3, -4), (1, -5), (4, -4))):
         dt = (T[3] - T[1]) / 6
         for n in range(6):
@@ -582,7 +595,7 @@ def _gore_table():
     for n, u in ((2, 8), (3, 10)):
         sprite(DEATH_OLD, GORE_TEETH, fur(live), T[n], T[n + 1], du=u, dv=3)
     flies(DEATH_OLD)
-    imprint(DEATH_OLD, scale(GORE_BODY, 1.25, 0.4))
+    imprint(DEATH_OLD, scale(GORE_BODY, 1.1, 0.6))
     loot(DEATH_OLD)
     # Météore (écrasée) : la silhouette dans l'éclair, puis une crêpe rouge et brune au fond du cratère aux braises, un
     # œil qui roule sur le bord, la suie projetée vers l'extérieur ; la fumée monte seule ; butin : un minerai gluant
