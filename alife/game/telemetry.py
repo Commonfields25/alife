@@ -17,7 +17,8 @@ class Telemetry:
 
     def log(self, view, event, **detail):
         p = view.partie
-        elapsed = round(time.monotonic() - p.t0, 1) if p is not None and p.t0 is not None else ""
+        t0 = view.born if p is None else p.t0                       # survie libre : secondes depuis la connexion
+        elapsed = round(time.monotonic() - t0, 1) if t0 is not None else ""
         new = not os.path.exists(self.path)
         with open(self.path, "a", encoding="utf-8", newline="") as f:
             out = csv.writer(f)
@@ -55,7 +56,9 @@ def sessions(path):
                     done.append(current[who])
                 current[who] = dict(joueur=who, debut=row.get("horodatage", ""), duree=0.0, issue="en cours", score=0, membres=0,
                                     crises=0, crises_ok=0, actions=0, deplacements=0, morts=0, vies=[], incarne=0.0, naissances=0,
-                                    pouvoirs={}, repit_morts=0, repit_naiss=0)
+                                    pouvoirs={}, repit_morts=0, repit_naiss=0, faim=0.0)
+                if det.get("scenario") == "survie libre":
+                    current[who]["issue"] = "survie libre"
                 continue
             s = current.get(who)
             if s is None:
@@ -73,8 +76,10 @@ def sessions(path):
                 s["morts"] += 1
                 s["vies"].append(_num(det.get("vie_s")))
                 s["incarne"] += _num(det.get("vie_s"))           # une incarnation finie par la mort compte aussi
+                s["faim"] += _num(det.get("faim_s"))
             elif ev == "fin_incarnation":
                 s["incarne"] += _num(det.get("vie_s"))
+                s["faim"] += _num(det.get("faim_s"))
             elif ev == "naissance_choisie":
                 s["naissances"] += 1
             elif ev == "etat" and det.get("phase") == "repit":
@@ -97,15 +102,16 @@ def rapport(path):
     rows = sessions(path)
     if not rows:
         return "Aucune partie dans %s." % path
-    lines = ["%-12s %-19s %7s %-16s %5s %7s %6s %6s %6s %7s %6s %11s  %s" % (
-        "joueur", "début", "durée", "issue", "score", "crises", "act/min", "morts", "vie moy", "incarné", "naiss.", "répit m/n",
+    lines = ["%-12s %-19s %7s %-16s %5s %7s %6s %6s %6s %7s %6s %6s %11s  %s" % (
+        "joueur", "début", "durée", "issue", "score", "crises", "act/min", "morts", "vie moy", "incarné", "affamé", "naiss.", "répit m/n",
         "pouvoirs")]
     for s in rows:
         minutes = max(s["duree"] / 60, 1e-6)
         vie = sum(s["vies"]) / len(s["vies"]) if s["vies"] else 0
-        lines.append("%-12s %-19s %4d:%02d %-16s %5d %3d/%-3d %6.1f %6d %5.0f s %6.0f %% %6d %5d/%-5d  %s" % (
+        lines.append("%-12s %-19s %4d:%02d %-16s %5d %3d/%-3d %6.1f %6d %5.0f s %6.0f %% %4.0f %% %6d %5d/%-5d  %s" % (
             s["joueur"][:12], s["debut"], s["duree"] // 60, s["duree"] % 60, s["issue"][:16], s["score"], s["crises_ok"], s["crises"],
             (s["actions"] + s["deplacements"]) / minutes, s["morts"], vie, min(100, 100 * s["incarne"] / max(s["duree"], 1e-6)),
+            min(100, 100 * s["faim"] / max(s["incarne"], 1e-6)),           # part du temps incarné passée sous le seuil de faim
             s["naissances"], s["repit_morts"], s["repit_naiss"], " ".join("%s:%d" % kv for kv in sorted(s["pouvoirs"].items())) or "-"))
     n = len(rows)
     ended = [s for s in rows if s["issue"] in ("terminee", "extinction")]

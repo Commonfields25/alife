@@ -58,7 +58,7 @@ class Server:
             pass
         # Prototype --partie : monde en ère glaciaire, une quête par joueur, télémétrie
         self.partie_mode = bool(getattr(args, "partie", False))
-        self.telemetry = Telemetry(TELEMETRY_FILE) if self.partie_mode else None
+        self.telemetry = Telemetry(TELEMETRY_FILE)                 # en partie comme en survie libre
         if self.partie_mode:
             self.world.scenario = PARTIE_SCENARIO
             self.world.reset()
@@ -114,6 +114,8 @@ class Server:
         client.view.profile = self.profile(client.view.name)
         if self.partie_mode:
             client.view.partie = Partie(client.view, self.telemetry)
+        else:
+            client.view.telemetry = self.telemetry
         self.clients[ws] = client
         sender = asyncio.create_task(self._sender(client))
         try:
@@ -127,6 +129,8 @@ class Server:
             client.view.release()
             if client.view.partie is not None:
                 client.view.partie.disconnect()
+            elif client.view.spawned:
+                client.view._log("deconnexion", issue="en_cours")
             del self.clients[ws]
             self.save_profiles()
 
