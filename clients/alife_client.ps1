@@ -3,11 +3,11 @@
 .SYNOPSIS
     Client d'affichage et de contrôle pour alife_server.py (Artificial Life sur GPU).
 .DESCRIPTION
-    Le jeu tourne sur hermes et n'écoute que sur 127.0.0.1:8766 (aucun port ouvert) : on passe par un tunnel SSH.
+    Le jeu tourne sur le serveur de jeu et n'écoute que sur 127.0.0.1:8766 (aucun port ouvert) : on passe par un tunnel SSH.
     Le plus simple : lancer A-Life avec le raccourci du bureau (lancer_alife.ps1), qui ouvre ce tunnel, puis ce client.
-    Sinon, tunnel à la main : ssh -N -L 8766:127.0.0.1:8766 noe@hermes
+    Sinon, tunnel à la main : ssh -N -L 8766:127.0.0.1:8766 $env:ALIFE_COMPTE@$env:ALIFE_HOTE
 .EXAMPLE
-    pwsh -File .\alife_client.ps1 -Pseudo Noé
+    pwsh -File .\alife_client.ps1 -Pseudo Zoé
     pwsh -File .\alife_client.ps1 -Server 127.0.0.1 -Port 8766
 #>
 [CmdletBinding()]
