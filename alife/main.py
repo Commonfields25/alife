@@ -12,6 +12,7 @@ from .game.telemetry import rapport
 from .net.server import Server
 from .sim.carte import list_maps
 from .tools.checks import bench, selftest
+from .tools.jouer import jouer
 
 
 async def amain(args, device):
@@ -54,9 +55,12 @@ def main():
                     help="prototype : quête en 4 actes en ère glaciaire, crises, télémétrie dans %s" % TELEMETRY_FILE)
     ap.add_argument("--map", help="carte de maps/ (nom, ex. archipel), chemin d'une PNG, ou random pour une genèse au hasard "
                                   "(défaut : random ; continent avec --partie). Légende des couleurs : maps/LISEZMOI.md")
+    ap.add_argument("--jouer", type=int, metavar="N", help="N parties automatiques par joueur simulé (seul, guide), "
+                                                         "puis un tableau de mesures (lignée, vies, faim, actes)")
+    ap.add_argument("--minutes", type=float, default=8.0, help="durée de chaque partie automatique (--jouer)")
     ap.add_argument("--rapport",action="store_true", help="résume la télémétrie des parties (%s), puis quitte" % TELEMETRY_FILE)
     args = ap.parse_args()
-    if args.map is None and args.partie and "continent" in list_maps():
+    if args.map is None and (args.partie or args.jouer) and "continent" in list_maps():
         args.map = "continent"                                  # les parties se jouent sur la carte principale
     if args.rapport:
         print(rapport(TELEMETRY_FILE))
@@ -77,6 +81,8 @@ def main():
         return bench(device)
     if args.selftest:
         return selftest(args, device)
+    if args.jouer:
+        return jouer(args, device)
     try:
         asyncio.run(amain(args, device))
     except KeyboardInterrupt:

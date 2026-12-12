@@ -11,6 +11,8 @@ python alife_server.py --size small --selftest   # auto-test complet (~1 min sur
 python alife_server.py --bench                   # ms par pas et temps de rendu pour les trois tailles de monde
 python alife_server.py --size large --port 8766  # serveur de jeu ; client web sur http://localhost:8766/
 python alife_server.py --partie ...              # prototype : parties de 10 min en ère glaciaire, télémétrie
+python alife_server.py --size small --jouer 5    # parties automatiques (joueurs simulés « seul » et « guide »), tableau de mesures ;
+                                                 # à citer avant / après dans toute PR d'équilibrage (--minutes, défaut 8)
 python alife_server.py --rapport                 # résumé de la télémétrie des parties (alife_telemetry.csv)
 node --check web/app.js                          # vérification de syntaxe du client web
 python -m pyflakes alife                         # noms indéfinis (ignorer les avertissements dus aux imports en étoile)
@@ -33,6 +35,7 @@ alife/game/telemetry.py  événements des parties (CSV) et leur rapport (--rappo
 alife/game/view.py     une vue par joueur : caméra, incarnation, fabrication, guide, mort, rendu de l'image
 alife/net/server.py    WebSocket, fichiers du client web, boucle principale
 alife/tools/checks.py  --selftest et --bench
+alife/tools/jouer.py   --jouer : parties automatiques sans écran, mesures de jouabilité
 web/                   client navigateur (index.html, app.js, style.css), relu à chaque chargement de page
 clients/               client terminal PowerShell et lanceur Windows en un clic
 godot/sim/             squelette du portage Godot 4 (C# + compute shader GLSL), pas encore branché au jeu

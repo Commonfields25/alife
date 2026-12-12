@@ -746,6 +746,7 @@ def selftest(args, device):
     map_checks(args, device)
     bio_checks(args, device)
     flight_checks(args, device)
+    jouer_checks(device)
     print("selftest OK sur %s, monde %dx%d : gén. max %d, herbivores/carnivores/dinosaures/omnivores %s, %d œufs, %d espèces"
           % (device, C.WW, C.WH, gmax, counts, eggs, w.n_species))
 
@@ -1115,6 +1116,14 @@ def flight_checks(args, device):
     step = w.step_count
     msg = w.load("ancienne.pt")
     assert "ancienne version" in msg and w.step_count == step, msg
+
+
+def jouer_checks(device):
+    """--jouer : une courte partie du joueur simulé « guide » se joue sans erreur, pose son camp et rend ses mesures."""
+    from .jouer import play, table
+    r = play("small", "guide", 1, 0.25, device.type)
+    assert r["camp"] and r["lives"] and 0.0 <= r["hungry"] <= 1.0 and r["minutes"] > 0, r
+    assert "guide" in table([r]), table([r])
 
 
 def bench(device):
