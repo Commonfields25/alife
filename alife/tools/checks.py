@@ -62,13 +62,23 @@ def quest_checks(server, pv, p, w, lid):
     w.wing[i], w.z[i] = 0.0, 0.0                                # au sol (vol moins coûteux avec ENERGY_PACE : il décolle plus)
     prof.camp = [(float(w.pos[i, 0]) + 50) % C.WW, float(w.pos[i, 1])]    # camp d'une partie passée : il ne compte pas
     p.camp0 = list(prof.camp)
+    prof.items["sac"] = min(prof.items["sac"], ITEM_MAX - 1)
+    prof.carry["fibre"] = prof.stock["fibre"] = 0
+    p.tick()                                                    # consigne pas à pas, avec la touche : E, puis G, puis 8
+    assert "camp ✗" in p.progress[1] and "appuie sur E" in p.info()["text"], (p.progress, p.info())
+    prof.stock["fibre"] = prof.cost("sac")["fibre"]
     p.tick()
-    assert "camp ✗" in p.progress[1], p.progress
+    assert "appuie sur G" in p.hint, p.hint
     server._command(pv, "STASH")                                # loin de l'ancien : le camp est déplacé ici, pendant la partie
     assert "déplacé" in v.message, v.message
-    for r, n in prof.cost("sac").items():
-        prof.stock[r] += n
-    prof.items["sac"] = min(prof.items["sac"], ITEM_MAX - 1)
+    p.tick()
+    assert "appuie sur 8" in p.hint, p.hint
+    p.camp0, p.camped = list(prof.camp), False                  # ancien camp juste ici : G le valide quand même
+    p.tick()
+    assert "camp ✗" in p.progress[1], p.progress
+    server._command(pv, "STASH")
+    p.tick()
+    assert "camp ✓" in p.progress[1], p.progress
     server._command(pv, "CRAFT sac")
     assert p.crafted, v.message
     p.tick()

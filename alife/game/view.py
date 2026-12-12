@@ -441,6 +441,10 @@ class View:
             msg = self._character(cmd, args)
             if self.partie is not None and msg.startswith("FABRIQUÉ") and "baume" not in msg:   # un objet, pas un baume
                 self.partie.crafted = True                      # acte 1 de la quête
+            if self.partie is not None and cmd == "STASH" and msg.startswith(("CAMP", "STOCK")):
+                self.partie.camped = True                       # acte 1 : G pendant la partie, même près d'un ancien camp
+            if cmd == "CRAFT":
+                self._log("fabrication", objet=args[0][:12] if args else "", resultat=msg.split(" :")[0][:40])
             return msg
         if cmd == "HOVER" and len(args) == 2:
             try:
