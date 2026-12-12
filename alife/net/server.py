@@ -56,7 +56,7 @@ class Server:
                 self.profiles = {str(name)[:16]: Profile(data) for name, data in json.load(f).items()}
         except (OSError, ValueError, AttributeError):
             pass
-        # Prototype --partie : monde en ère glaciaire, une quête par joueur, télémétrie
+        # Partie (défaut, sauf --libre) : monde en ère glaciaire, une quête par joueur, télémétrie
         self.partie_mode = bool(getattr(args, "partie", False))
         self.telemetry = Telemetry(TELEMETRY_FILE)                 # en partie comme en survie libre
         if self.partie_mode:
@@ -241,7 +241,7 @@ class Server:
         """K : nouvelle partie. Seul sur le serveur, on repart d'un monde neuf (mesures comparables d'une partie à l'autre)."""
         view, p = client.view, client.view.partie
         if p is None:
-            view.message = "PARTIE : lance le serveur avec --partie pour jouer la quête"
+            view.message = "PARTIE : le serveur tourne en survie libre (--libre) ; relance-le sans --libre pour jouer la quête"
             return False
         now = time.monotonic()
         if p.t0 is not None and p.result is None and (client.confirm[0] != "PARTIE" or now > client.confirm[1]):
