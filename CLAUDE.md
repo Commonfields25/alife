@@ -67,22 +67,25 @@ Les dépendances descendent : `net` → `game` → `sim`, `art`, `config`. `sim`
 
 ## Déploiement
 
-- Le jeu tourne sur **hermes** (CachyOS, RTX 4070 Ti, shell fish), dans `~/alife`, avec l'environnement `~/alife/.venv`.
-  Accès : `ssh noe@hermes` (clé déjà en place, via Tailscale).
-- **Ne pas utiliser le port 8765 sur hermes** : il est pris par `hermes_mcp`. Le jeu utilise 8766.
-- **Aucun port n'est ouvert** dans le pare-feu de hermes (choix de l'utilisateur) : on joue par tunnel SSH, en écoutant
+- Le jeu tourne sur **le serveur de jeu** (machine personnelle avec GPU NVIDIA), dans `~/alife`, avec l'environnement `~/alife/.venv`.
+  Son nom d'hôte et le compte SSH ne sont **jamais écrits dans le dépôt** (dépôt public) : ils sont dans la mémoire privée
+  du projet et, côté Windows, dans les variables d'environnement `ALIFE_HOTE` et `ALIFE_COMPTE`. Ci-dessous : `<compte>@<hote>`.
+- **Aucune donnée personnelle dans le dépôt** (noms de machines, comptes, chemins, adresses, matériel) : ni dans les fichiers,
+  ni dans les messages de commit, ni dans les titres et descriptions de PR. Écrire « le serveur de jeu ».
+- **Ne pas utiliser le port 8765 sur le serveur de jeu** : il est pris par un autre service. Le jeu utilise 8766.
+- **Aucun port n'est ouvert** dans le pare-feu du serveur (choix de l'utilisateur) : on joue par tunnel SSH, en écoutant
   seulement sur 127.0.0.1. C'est ce que fait `clients/lancer_alife.ps1` (raccourci « A-Life » sur le bureau Windows).
-- Mise à jour de hermes : copier les fichiers dans `~/alife` (sans toucher à `.venv`), puis relancer le jeu.
+- Mise à jour du serveur : copier les fichiers dans `~/alife` (sans toucher à `.venv`), puis relancer le jeu.
   Un serveur déjà lancé garde l'ancien code en mémoire jusqu'à son redémarrage. Depuis Windows (PowerShell) :
   ```
   tar --exclude=__pycache__ --exclude=*.pt -cf $env:TEMP\alife.tar alife web clients maps alife_server.py CLAUDE.md
-  scp $env:TEMP\alife.tar noe@hermes:/tmp/alife.tar
-  ssh noe@hermes "tar -xf /tmp/alife.tar -C ~/alife; pkill -f '^.venv/bin/python alife_server'; sleep 2; cd ~/alife; nohup .venv/bin/python alife_server.py --size large --host 127.0.0.1 --port 8766 > server.log 2>&1 < /dev/null & disown"
+  scp $env:TEMP\alife.tar "${env:ALIFE_COMPTE}@${env:ALIFE_HOTE}:/tmp/alife.tar"
+  ssh "${env:ALIFE_COMPTE}@${env:ALIFE_HOTE}" "tar -xf /tmp/alife.tar -C ~/alife; pkill -f '^.venv/bin/python alife_server'; sleep 2; cd ~/alife; nohup .venv/bin/python alife_server.py --size large --host 127.0.0.1 --port 8766 > server.log 2>&1 < /dev/null & disown"
   ```
   `^` : sans cette ancre, `pkill -f` tue aussi le shell distant qui porte cette ligne (elle contient « alife_server.py »),
   et le serveur n'est jamais relancé, sans aucun message. `cd ~/alife` : le serveur lit `maps/` et écrit ses fichiers
   dans le dossier courant. `scp` plutôt qu'un tar envoyé par un pipe PowerShell, qui peut abîmer les données binaires.
-- Ne jamais lancer de service permanent sur hermes sans que l'utilisateur le demande.
+- Ne jamais lancer de service permanent sur le serveur de jeu sans que l'utilisateur le demande.
 
 ## Fichiers produits à l'exécution (ne pas versionner)
 

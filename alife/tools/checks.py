@@ -462,15 +462,15 @@ def selftest(args, device):
     for view in (term.view, web.view):
         view.mana = 10 ** 6
     for text in ("MOVE 1 -1", "FOOD", "METEOR", "PREDATOR", "DINO", "RAIN", "DROUGHT", "FIRE", "PLAGUE", "FOLLOW", "SPONSOR",
-                 "POSSESS", "MOVE 1 0", "POSSESS", "MAP", "MAP", "ZOOM 0.5", "ZOOM 2", "PAN 3 -2", "NAME Noé <b>", "TIMELAPSE", "TIMELAPSE"):
+                 "POSSESS", "MOVE 1 0", "POSSESS", "MAP", "MAP", "ZOOM 0.5", "ZOOM 2", "PAN 3 -2", "NAME Zoé <b>", "TIMELAPSE", "TIMELAPSE"):
         server._command(term, text)
         assert term.view.message, text
-    assert term.view.name == "Noé b", term.view.name
+    assert term.view.name == "Zoé b", term.view.name
     server._command(web, "AT 40.5 30.25 FIRE")
     server._command(web, "FOLLOWAT 40 30")
     # SPONSOR et POSSESS ont marqué la lignée de « Joueur 1 » ; le pseudo a changé depuis, et la lignée suit le pseudo
     assert web.view.follow >= 0 and web.view.brain() and int((w.alive & (w.owner == server.profile("Joueur 1").lid)).sum()) >= 1
-    assert term.view.lid == server.profile("Noé b").lid != server.profile("Joueur 1").lid
+    assert term.view.lid == server.profile("Zoé b").lid != server.profile("Joueur 1").lid
     # Personnage : récolte sur une carcasse, camp, stock, fabrication, repas
     server._command(web, "POSSESS")
     i, p = web.view.follow, web.view.profile
@@ -917,7 +917,7 @@ def gore_checks(w, v):
 def map_checks(args, device):
     """Cartes : lecteur PNG, toutes les cartes de maps/, repères et climat du continent, réglages .json bornés."""
     try:                                                        # défiltrage PNG (Sub, Up, Average, Paeth) : comparé à Pillow
-        from PIL import Image                                   # s'il est installé (absent sur hermes : on saute)
+        from PIL import Image                                   # s'il est installé (absent du serveur de jeu : on saute)
         img = (np.arange(40 * 30 * 3).reshape(30, 40, 3) * 7 % 251).astype(np.uint8)
         img[::3] = np.random.default_rng(1).integers(0, 255, (10, 40, 3))
         Image.fromarray(img).save("filtres.png")
