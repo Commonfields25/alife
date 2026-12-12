@@ -666,7 +666,7 @@ class View:
 
     def cues(self):
         """Repères dessinés autour de la créature incarnée : jauge d'énergie (verte au seuil d'accouplement), icône d'état,
-        et une flèche vers le plus urgent : le prédateur, sinon la cible choisie, sinon de l'herbe quand elle a faim."""
+        et une flèche vers le plus urgent : fuir le prédateur, sinon la cible choisie, sinon de l'herbe quand elle a faim."""
         w, i = self.world, self.follow
         if not self.possess or i < 0 or not bool(w.alive[i]):
             return None
@@ -674,8 +674,8 @@ class View:
         cell = int(w._cell(w.pos[i:i + 1]))
         cold = (int(w.clim[cell]) == 1 and float(w.fur[i]) < 0.5) or self._in_storm(i)
         h, arrow = self._hunter(i), None
-        if h is not None:
-            arrow = (h[2], h[3], (255, 80, 80))
+        if h is not None:                                           # flèche rouge : par où fuir (elle montrait le prédateur, et la suivre tuait)
+            arrow = (-h[2], -h[3], (255, 80, 80))
         elif self._in_storm(i):                                     # blizzard : flèche glacée vers la sortie la plus proche
             sx, sy = self._delta(*w.storm[:2])
             arrow = (-sx, -sy, (180, 225, 255)) if sx or sy else (1.0, 0.0, (180, 225, 255))

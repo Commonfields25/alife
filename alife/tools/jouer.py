@@ -7,6 +7,7 @@ Deux joueurs simulés, mêmes commandes qu'un vrai client (par Server._command e
 Sert à mesurer un réglage avant / après : lignée à 1 min, extinctions, vies incarnées, temps affamé, actes finis.
 """
 
+import collections
 import math
 import multiprocessing as mp
 import os
@@ -79,6 +80,8 @@ def play(size, policy, seed, minutes, device="cpu", map_name="continent"):
     p.created -= 5                                                  # le pseudo est « reçu » : la partie démarre au premier tick
     p.tick()
     srv._command(cl, "TUTO SKIP")                                   # la prise en main se juge en jeu, pas ici
+    causes, log = [], v._log
+    v._log = lambda ev, **d: (causes.append(DEATH_TEXT.get(d["cause"], "?")) if ev == "mort" else None, log(ev, **d))
     lives, deaths, born, hungry, poss, n1 = [], p.view.profile.deaths, w.step_count, 0, 0, None
     total = int(minutes * 60 * 30)
     s = 0
@@ -107,7 +110,7 @@ def play(size, policy, seed, minutes, device="cpu", map_name="continent"):
         lives.append((w.step_count - born) / 30)                    # la vie en cours compte aussi (au moins aussi longue)
     acts = p.act                                                    # 4 = quête accomplie
     return dict(policy=policy, seed=seed, n1=p.n if n1 is None else n1, n=p.n, dead=p.n == 0, acts=acts,
-                minutes=round((s + 1) / 1800, 1), lives=lives, camp=v.profile.camp is not None, hungry=hungry / max(1, poss), crises=(p.won, p.total))
+                minutes=round((s + 1) / 1800, 1), lives=lives, causes=causes, camp=v.profile.camp is not None, hungry=hungry / max(1, poss), crises=(p.won, p.total))
 
 
 def _one(job):
@@ -151,4 +154,7 @@ def jouer(args, device):
     print("\nParties automatiques : %s, %d graines, %g min, carte %s (%.0f s de calcul)\n" % (
         args.size, args.jouer, args.minutes, args.map or "continent", time.time() - t0))
     print(table(results))
+    for pol in POLICIES:
+        c = collections.Counter(k for r in results if r["policy"] == pol for k in r["causes"])
+        print("morts (%s) : %s" % (pol, ", ".join("%s %d" % (k[:-1], n) for k, n in c.most_common()) or "aucune"))
     return results

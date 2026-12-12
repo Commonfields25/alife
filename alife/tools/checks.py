@@ -327,8 +327,8 @@ def partie_checks(server, w):
         w.diet[fox] = 1.0                                       # un vrai renard (la mutation pourrait en faire un sanglier)
         felt = pv.view.sensors()
         assert any(s.startswith("⚠ Renard à") and s.endswith("à l'est") for s in felt), felt
-        cue = pv.view.cues()                                    # repères : « ! » rouge, flèche rouge vers l'est
-        assert cue["icon"] == "danger" and cue["arrow"][0] > 2 and abs(cue["arrow"][1]) < 1 and cue["arrow"][2] == (255, 80, 80), cue
+        cue = pv.view.cues()                                    # repères : « ! » rouge, flèche rouge vers l'ouest (la fuite)
+        assert cue["icon"] == "danger" and cue["arrow"][0] < -2 and abs(cue["arrow"][1]) < 1 and cue["arrow"][2] == (255, 80, 80), cue
         pv.view.image()
         w.alive[fox] = False
         hunters = w.near(float(w.pos[i, 0]), float(w.pos[i, 1]), DANGER_REACH + 1) & ((w.cls() == 1) | w.dino)
