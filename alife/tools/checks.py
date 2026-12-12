@@ -40,6 +40,11 @@ def quest_checks(server, pv, p, w, lid):
     """Quête en 4 actes : balises tirées dans les bonnes bandes, chaque objectif vérifié sur l'état du monde, dans l'ordre."""
     v, prof = pv.view, pv.view.profile
     assert p.act == 0 and p.goal() is None and v.possess, (p.act, v.message)
+    i = v.follow                                                # en partie aussi, le pilote automatique promis par l'aide
+    w.controls[i] = [0.0, 0.0, 0]
+    v.goto, v.last_input = None, time.monotonic() - IDLE_SECONDS - 1
+    v.tick()
+    assert i not in w.controls and "PILOTE AUTOMATIQUE" in v.message, v.message
     (hx, hy), (wp, sd) = p.home, p.points
     band = lambda pt, lo, hi: lo <= float(w.torus_dist(torch.tensor(pt[0]), torch.tensor(pt[1]), hx, hy)) / C.WW <= hi
     assert band(wp, 0.30, 0.40) and band(sd, 0.45, 0.6), (p.home, p.points)    # carte au hasard : points calculés

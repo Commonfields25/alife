@@ -899,7 +899,7 @@ class View:
         self._loot()
         # Pilote automatique : incarné, immobile et sans action depuis IDLE_SECONDS, son cerveau reprend la main (elle broute
         # et fuit comme les autres) ; le premier clic ou la première flèche la rend au joueur (steer)
-        c = self.world.controls.get(self.follow) if self.possess and self.partie is None else None
+        c = self.world.controls.get(self.follow) if self.possess else None
         if c is not None and self.goto is None and not (c[1] > 0 and c[2] > 0) and now - self.last_input > IDLE_SECONDS:
             del self.world.controls[self.follow]
             self.message = "PILOTE AUTOMATIQUE : ta créature se débrouille seule ; clique sur la carte pour reprendre la main"
