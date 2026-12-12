@@ -268,7 +268,10 @@ class World:
         first = torch.tensor([0, FOUNDERS[0], FOUNDERS[0] + FOUNDERS[1]], device=d)[group]
         f = first + (torch.rand(k, device=d) * torch.tensor(FOUNDERS, device=d)[group]).long()
         if center is None:
-            p = torch.rand(k, 2, device=d) * torch.tensor([C.WW, C.WH], device=d)
+            # Sur la terre ferme : 16 tirages, le premier hors de l'eau (sur « continent », 38 % d'eau : 4 immigrants sur 10 s'y noyaient)
+            c = torch.rand(k, 16, 2, device=d) * torch.tensor([C.WW, C.WH], device=d)
+            land = self.biome[self._cell(c.view(-1, 2))].view(k, 16) != LAC
+            p = c[torch.arange(k, device=d), land.int().argmax(1)]
             if self.lairs is not None:                              # carte : renards et dinosaures naissent près d'un repaire
                 lair = self.lairs[torch.randint(len(self.lairs), (k,), device=d)]
                 p = torch.where((group > 0)[:, None], lair + torch.randn(k, 2, device=d) * LAIR_RADIUS * C.WW / MAP_SIZE[0], p)
