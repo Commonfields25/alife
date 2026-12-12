@@ -969,6 +969,11 @@ def map_checks(args, device):
     idx = torch.arange(200, device=w.dev)                     # immigrants : sur la terre ferme, jamais dans la mer du continent
     w._spawn_founders(idx, torch.zeros(200, dtype=torch.long, device=w.dev))
     assert not bool((w.biome[w._cell(w.pos[idx])] == LAC).any()), "immigrant né dans l'eau"
+    j, k = 300, torch.tensor([301], device=w.dev)              # immigrant : copie d'un adulte sauvage bien nourri, pas un hasard
+    w.age[:], w.diet[j], w.dino[j], w.egg[j], w.owner[j] = 0, 0.1, False, 0, 0
+    w.alive[j], w.age[j], w.energy[j], w.species[j] = True, IMMIG_ADULT + 1, 80.0, 4242
+    w._spawn_founders(k, torch.zeros(1, dtype=torch.long, device=w.dev))
+    assert int(w.species[301]) == 4242 and float((w.W1[301] - w.W1[j]).abs().mean()) < 0.2, "immigrant sans parent sauvage"
     w.save("carte_test.pt")                                     # la sauvegarde garde sa carte : départs et réglages suivent
     w.set_map(RANDOM)
     w.reset()
