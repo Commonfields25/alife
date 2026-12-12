@@ -285,6 +285,7 @@ class Server:
         sps = 1000.0 / max(self.step_ms, 1e-6)
         vram = " | VRAM %d Mo" % (torch.cuda.memory_reserved() >> 20) if self.dev.type == "cuda" else " | CPU (pas de CUDA !)"
         players = [[c.view.name, ",".join(map(str, c.view.rgb)), c.view.score(), c.view.pid] for c in self.clients.values()]
+        tr = time.perf_counter()
         for c in self.clients.values():
             v = c.view
             if v.web:
@@ -302,6 +303,9 @@ class Server:
                     w.step_count, sps, self.step_ms, vram, " | " + self.gpu_info if self.gpu_info else "")
                 c.frame = v.ansi(tele, self._tag())
             c.ready.set()
+        # télémétrie « etat » : de quoi dater un ralentissement (pas de simulation, images, créatures en vie)
+        w.perf = dict(ms_pas=round(self.step_ms, 1), ms_images=round((time.perf_counter() - tr) * 1000, 1),
+                      vivants=int(counts[0] + counts[1] + counts[2] + counts[3]))
         for c in w.craters:                 # les flashs s'estompent une fois par image, pas une fois par joueur
             c[3] -= 1
         w.craters = [c for c in w.craters if c[3] > 0]

@@ -48,7 +48,7 @@ class Partie:
         self.actions = self.moves = 0
         self.next_activity = None
         self.rng = random.Random()
-        self.act, self.crafted, self.points, self.progress = None, False, None, (0.0, "")
+        self.act, self.crafted, self.points, self.progress, self.hint, self.camped = None, False, None, (0.0, ""), "", False
 
     def log(self, event, **detail):
         if self.tele is not None:
@@ -79,7 +79,7 @@ class Partie:
         # Quête : balises tirées depuis le départ, espèces de départ de la lignée (une autre, plus tard = spéciation)
         self.home, self.points = (x, y), w.quest_points(x, y)
         self.sp0 = set(w.species[w.alive & (w.owner == v.lid)].tolist())
-        self.act, self.crafted, self.progress = None, False, (0.0, "")
+        self.act, self.crafted, self.progress, self.hint, self.camped = None, False, (0.0, ""), "", False
         self.camp0 = list(v.profile.camp) if v.profile.camp else None     # camp d'une partie passée : à refaire ici
         self.won = self.total = 0
         self.n = n
@@ -168,10 +168,11 @@ class Partie:
                 m = w._disc_cells(*self.home, r)
                 w.dry[m] = w.dry[m].clamp(min=QUEST_DRY)
                 self.next_dry = w.step_count + QUEST_DRY_EVERY
-            camp, n = v.profile.camp is not None and v.profile.camp != self.camp0, min(self.n, QUEST_HERD)
+            camp, n = v.profile.camp is not None and (v.profile.camp != self.camp0 or self.camped), min(self.n, QUEST_HERD)
             frac = (camp + self.crafted + n / QUEST_HERD) / 3
             text = "camp %s · objet %s · lignée %d/%d" % ("✓" if camp else "✗", "✓" if self.crafted else "✗", self.n, QUEST_HERD)
             done = camp and self.crafted and self.n >= QUEST_HERD
+            self.hint = self._fondation_hint(camp)
         else:
             gx, gy = self.points[0 if k == 1 else 1]
             near = int((mine & (w.torus_dist(w.pos[:, 0], w.pos[:, 1], gx, gy) < QUEST_RADIUS)).sum())
@@ -190,6 +191,25 @@ class Partie:
         self.progress = (frac, text)
         if done:
             self._act(k + 1)
+
+    def _fondation_hint(self, camp):
+        """Acte 1 : la prochaine chose à faire, avec sa touche (un joueur ne devinait pas E, G puis 8)."""
+        v, prof = self.view, self.view.profile
+        if not self.crafted and prof.items["sac"] < ITEM_MAX:
+            need = prof.cost("sac")["fibre"]
+            have = prof.carry["fibre"] + prof.stock["fibre"]
+            if have < need:
+                return "va dans l'herbe et appuie sur E (Récolter) : %d/%d fibres" % (have, need)
+            if not camp:
+                return "appuie sur G (Camp) : ton camp s'établit ici"
+            if not v._near_camp():
+                return "retourne au camp, ou appuie sur G pour le déplacer ici"
+            return "au camp, appuie sur 8 : fabrique un sac (%d fibres)" % need
+        if not camp:
+            return "appuie sur G (Camp) : ton camp s'établit ici"
+        if not self.crafted:
+            return "au camp, fabrique un objet (5 à 8)"
+        return "jauge verte : U (S'accoupler), puis clique sur un partenaire : lignée %d/%d" % (self.n, QUEST_HERD)
 
     def beacon_text(self):
         """Distance et direction de la balise, depuis la créature suivie (sinon le centre de la lignée)."""
@@ -326,7 +346,7 @@ class Partie:
         """Bilan de la lignée depuis le précédent : membres, naissances, morts, et la phase (répit ou crise)."""
         deaths = max(0, self.last_n + self.births - self.n)
         phase = "crise" if self.crisis is not None and self.crisis["phase"] == "active" else "repit"
-        self.log("etat", membres=self.n, naissances=self.births, morts=deaths, phase=phase)
+        self.log("etat", membres=self.n, naissances=self.births, morts=deaths, phase=phase, **getattr(self.view.world, "perf", {}))
         self.births, self.last_n = 0, self.n
         self.next_state = self.view.world.step_count + 300
 
@@ -421,7 +441,8 @@ class Partie:
         quest = "Prise en main" if k is None else "Acte %d/4 · %s" % (k + 1, ACTS[k][0])
         title = "%s · lignée %d · crises %d/%d · score %d" % (quest, self.n, self.won, self.total, self.n + CRISIS_SCORE * self.won)
         frac, progress = self.progress
-        goal = "" if k is None else "ACTE %d/4 : %s (%s)%s" % (k + 1, ACTS[k][1], progress, self.beacon_text())
+        todo = self.hint if k == 0 and self.hint else None if k is None else ACTS[k][1]
+        goal = "" if k is None else "ACTE %d/4 : %s (%s)%s" % (k + 1, todo, progress, self.beacon_text())
         c = self.crisis
         # Bandeau du haut (web) : une seule chose à la fois, la plus urgente
         if not self.clock_on:

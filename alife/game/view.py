@@ -366,6 +366,14 @@ class View:
             return ""
         if cmd == "CRY":
             return self._cry()
+        if cmd == "WALK" and len(args) == 2 and self.possess and self.follow >= 0:   # web : bouton gauche maintenu
+            try:
+                x, y = float(args[0]), float(args[1])
+            except ValueError:
+                return ""
+            if math.isfinite(x) and math.isfinite(y):
+                self.goto, self.cam_off = dict(x=x % C.WW, y=y % C.WH), [0.0, 0.0]   # vers la souris, vue recentrée
+            return ""
         if cmd == "CLICK" and len(args) == 2:                       # clic gauche sur la carte (client web)
             try:
                 x, y = float(args[0]), float(args[1])
@@ -441,6 +449,10 @@ class View:
             msg = self._character(cmd, args)
             if self.partie is not None and msg.startswith("FABRIQUÉ") and "baume" not in msg:   # un objet, pas un baume
                 self.partie.crafted = True                      # acte 1 de la quête
+            if self.partie is not None and cmd == "STASH" and msg.startswith(("CAMP", "STOCK")):
+                self.partie.camped = True                       # acte 1 : G pendant la partie, même près d'un ancien camp
+            if cmd == "CRAFT":
+                self._log("fabrication", objet=args[0][:12] if args else "", resultat=msg.split(" :")[0][:40])
             return msg
         if cmd == "HOVER" and len(args) == 2:
             try:
@@ -647,21 +659,26 @@ class View:
         return j, float(dist[j]), dx, dy
 
     def _food_dir(self, x, y, reach=20):
-        """Vers la touffe d'herbe broutable la plus proche (fenêtre locale, pas tout le monde) : (dx, dy), ou None."""
+        """Vers le meilleur coin d'herbe proche (fenêtre locale, pas tout le monde) : (dx, dy), ou None.
+        Un coin = l'herbe moyenne sur 5x5 cellules : viser la touffe la plus proche (une demi-seconde de broutage) faisait
+        courir d'une touffe à l'autre, et le joueur qui suivait la flèche mangeait moins bien que le pilote automatique."""
         w, d = self.world, self.world.dev
         off = torch.arange(-reach, reach + 1, device=d)
         ys, xs = torch.meshgrid(off, off, indexing="ij")
         cells = ((int(y) + ys) % C.WH) * C.WW + (int(x) + xs) % C.WW
         dist = torch.hypot(xs.float(), ys.float())
-        ok = (w.food[cells] > 0.35) & (dist > 1.5) & (w.biome[cells] != LAC)
+        grass = torch.where(w.biome[cells] != LAC, (w.food[cells] - FOOD_FLOOR).clamp(min=0), torch.zeros_like(dist))
+        patch = torch.nn.functional.avg_pool2d(grass[None, None], 5, stride=1, padding=2, count_include_pad=False)[0, 0]
+        ok = (patch > 0.25) & (dist > 1.5)
         if not bool(ok.any()):
             return None
-        k = int(torch.where(ok, dist, torch.full_like(dist, float("inf"))).argmin())
+        # le plus riche, à distance égale : 0,1 d'herbe moyenne en plus vaut un détour de 10 cellules
+        k = int(torch.where(ok, patch - 0.01 * dist, torch.full_like(dist, -float("inf"))).argmax())
         return float(xs.flatten()[k]), float(ys.flatten()[k])
 
     def cues(self):
         """Repères dessinés autour de la créature incarnée : jauge d'énergie (verte au seuil d'accouplement), icône d'état,
-        et une flèche vers le plus urgent : le prédateur, sinon la cible choisie, sinon de l'herbe quand elle a faim."""
+        et une flèche vers le plus urgent : fuir le prédateur, sinon la cible choisie, sinon de l'herbe quand elle a faim."""
         w, i = self.world, self.follow
         if not self.possess or i < 0 or not bool(w.alive[i]):
             return None
@@ -669,8 +686,8 @@ class View:
         cell = int(w._cell(w.pos[i:i + 1]))
         cold = (int(w.clim[cell]) == 1 and float(w.fur[i]) < 0.5) or self._in_storm(i)
         h, arrow = self._hunter(i), None
-        if h is not None:
-            arrow = (h[2], h[3], (255, 80, 80))
+        if h is not None:                                           # flèche rouge : par où fuir (elle montrait le prédateur, et la suivre tuait)
+            arrow = (-h[2], -h[3], (255, 80, 80))
         elif self._in_storm(i):                                     # blizzard : flèche glacée vers la sortie la plus proche
             sx, sy = self._delta(*w.storm[:2])
             arrow = (-sx, -sy, (180, 225, 255)) if sx or sy else (1.0, 0.0, (180, 225, 255))

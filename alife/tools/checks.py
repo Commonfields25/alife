@@ -45,6 +45,12 @@ def quest_checks(server, pv, p, w, lid):
     v.goto, v.last_input = None, time.monotonic() - IDLE_SECONDS - 1
     v.tick()
     assert i not in w.controls and "PILOTE AUTOMATIQUE" in v.message, v.message
+    v.cam_off = [3.0, 0.0]                                      # clic gauche maintenu : elle marche vers la souris, vue recentrée
+    server._command(pv, "WALK %.1f %.1f" % (float(w.pos[i, 0]) + 9, float(w.pos[i, 1])))
+    assert v.goto is not None and v.cam_off == [0.0, 0.0], (v.goto, v.cam_off)
+    v.goto = None
+    server._command(pv, "WALK nan 3")                           # entrée invalide : ignorée
+    assert v.goto is None
     (hx, hy), (wp, sd) = p.home, p.points
     band = lambda pt, lo, hi: lo <= float(w.torus_dist(torch.tensor(pt[0]), torch.tensor(pt[1]), hx, hy)) / C.WW <= hi
     assert band(wp, 0.30, 0.40) and band(sd, 0.45, 0.6), (p.home, p.points)    # carte au hasard : points calculés
@@ -62,13 +68,23 @@ def quest_checks(server, pv, p, w, lid):
     w.wing[i], w.z[i] = 0.0, 0.0                                # au sol (vol moins coûteux avec ENERGY_PACE : il décolle plus)
     prof.camp = [(float(w.pos[i, 0]) + 50) % C.WW, float(w.pos[i, 1])]    # camp d'une partie passée : il ne compte pas
     p.camp0 = list(prof.camp)
+    prof.items["sac"] = min(prof.items["sac"], ITEM_MAX - 1)
+    prof.carry["fibre"] = prof.stock["fibre"] = 0
+    p.tick()                                                    # consigne pas à pas, avec la touche : E, puis G, puis 8
+    assert "camp ✗" in p.progress[1] and "appuie sur E" in p.info()["text"], (p.progress, p.info())
+    prof.stock["fibre"] = prof.cost("sac")["fibre"]
     p.tick()
-    assert "camp ✗" in p.progress[1], p.progress
+    assert "appuie sur G" in p.hint, p.hint
     server._command(pv, "STASH")                                # loin de l'ancien : le camp est déplacé ici, pendant la partie
     assert "déplacé" in v.message, v.message
-    for r, n in prof.cost("sac").items():
-        prof.stock[r] += n
-    prof.items["sac"] = min(prof.items["sac"], ITEM_MAX - 1)
+    p.tick()
+    assert "appuie sur 8" in p.hint, p.hint
+    p.camp0, p.camped = list(prof.camp), False                  # ancien camp juste ici : G le valide quand même
+    p.tick()
+    assert "camp ✗" in p.progress[1], p.progress
+    server._command(pv, "STASH")
+    p.tick()
+    assert "camp ✓" in p.progress[1], p.progress
     server._command(pv, "CRAFT sac")
     assert p.crafted, v.message
     p.tick()
@@ -82,6 +98,15 @@ def quest_checks(server, pv, p, w, lid):
     w.energy[i] = 0.2 * thr                                     # affamée : la flèche vers l'herbe passe devant
     w.food[w._disc_cells(float(w.pos[i, 0]) + 6, float(w.pos[i, 1]), 2)] = 1.0
     assert v.cues()["arrow"][2] == (120, 255, 120), v.cues()
+    x0, y0 = float(w.pos[i, 0]), float(w.pos[i, 1])         # flèche vers le meilleur coin, pas vers la touffe isolée
+    saved, biome = w.food.clone(), w.biome.clone()
+    w.food[w._disc_cells(x0, y0, 22)] = 0.0
+    w.food[w._disc_cells(x0 - 3, y0, 0.5)] = 1.0
+    w.food[w._disc_cells(x0 + 10, y0, 3)] = 0.9
+    w.biome[w._disc_cells(x0, y0, 22)] = PRAIRIE
+    fx, fy = v._food_dir(x0, y0)
+    assert fx > 5 and abs(fy) < 4, (fx, fy)
+    w.food[:], w.biome[:] = saved, biome
     w.energy[i] = thr
     v.show_map = True
     v.image()                                                   # anneau au sol et point de la minicarte : sans erreur
@@ -318,8 +343,8 @@ def partie_checks(server, w):
         w.diet[fox] = 1.0                                       # un vrai renard (la mutation pourrait en faire un sanglier)
         felt = pv.view.sensors()
         assert any(s.startswith("⚠ Renard à") and s.endswith("à l'est") for s in felt), felt
-        cue = pv.view.cues()                                    # repères : « ! » rouge, flèche rouge vers l'est
-        assert cue["icon"] == "danger" and cue["arrow"][0] > 2 and abs(cue["arrow"][1]) < 1 and cue["arrow"][2] == (255, 80, 80), cue
+        cue = pv.view.cues()                                    # repères : « ! » rouge, flèche rouge vers l'ouest (la fuite)
+        assert cue["icon"] == "danger" and cue["arrow"][0] < -2 and abs(cue["arrow"][1]) < 1 and cue["arrow"][2] == (255, 80, 80), cue
         pv.view.image()
         w.alive[fox] = False
         hunters = w.near(float(w.pos[i, 0]), float(w.pos[i, 1]), DANGER_REACH + 1) & ((w.cls() == 1) | w.dino)
@@ -753,6 +778,7 @@ def selftest(args, device):
     map_checks(args, device)
     bio_checks(args, device)
     flight_checks(args, device)
+    jouer_checks(device)
     print("selftest OK sur %s, monde %dx%d : gén. max %d, herbivores/carnivores/dinosaures/omnivores %s, %d œufs, %d espèces"
           % (device, C.WW, C.WH, gmax, counts, eggs, w.n_species))
 
@@ -1122,6 +1148,14 @@ def flight_checks(args, device):
     step = w.step_count
     msg = w.load("ancienne.pt")
     assert "ancienne version" in msg and w.step_count == step, msg
+
+
+def jouer_checks(device):
+    """--jouer : une courte partie du joueur simulé « guide » se joue sans erreur, pose son camp et rend ses mesures."""
+    from .jouer import play, table
+    r = play("small", "guide", 1, 0.25, device.type)
+    assert r["camp"] and r["lives"] and 0.0 <= r["hungry"] <= 1.0 and r["minutes"] > 0, r
+    assert "guide" in table([r]), table([r])
 
 
 def bench(device):
