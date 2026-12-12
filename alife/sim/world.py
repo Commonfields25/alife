@@ -268,7 +268,10 @@ class World:
         first = torch.tensor([0, FOUNDERS[0], FOUNDERS[0] + FOUNDERS[1]], device=d)[group]
         f = first + (torch.rand(k, device=d) * torch.tensor(FOUNDERS, device=d)[group]).long()
         if center is None:
-            p = torch.rand(k, 2, device=d) * torch.tensor([C.WW, C.WH], device=d)
+            # Sur la terre ferme : 16 tirages, le premier hors de l'eau (sur « continent », 38 % d'eau : 4 immigrants sur 10 s'y noyaient)
+            c = torch.rand(k, 16, 2, device=d) * torch.tensor([C.WW, C.WH], device=d)
+            land = self.biome[self._cell(c.view(-1, 2))].view(k, 16) != LAC
+            p = c[torch.arange(k, device=d), land.int().argmax(1)]
             if self.lairs is not None:                              # carte : renards et dinosaures naissent près d'un repaire
                 lair = self.lairs[torch.randint(len(self.lairs), (k,), device=d)]
                 p = torch.where((group > 0)[:, None], lair + torch.randn(k, 2, device=d) * LAIR_RADIUS * C.WW / MAP_SIZE[0], p)
@@ -278,20 +281,37 @@ class World:
         self._spawn_common(idx, k)
         self.energy[idx] = E_START
         self.dino[idx] = group == 2
-        self.diet[idx] = (self.pool_gene[f, 0] + torch.randn(k, device=d) * MUT_DIET).clamp(0, 1)
-        self.fur[idx] = (self.pool_gene[f, 1] + torch.randn(k, device=d) * MUT_GENE).clamp(0, 1)
-        self.size[idx] = (self.pool_gene[f, 2] + torch.randn(k, device=d) * MUT_GENE).clamp(0.7, 1.3)
-        self.wing[idx] = torch.where(group == 2, 0.0, (self.pool_gene[f, 3] + torch.randn(k, device=d) * MUT_GENE).clamp(0, 1))
+        # Cousins des survivants : chacun copie un adulte sauvage bien nourri de son groupe, s'il y en a, sinon une espèce
+        # fondatrice. Des cerveaux tirés au hasard mouraient en ~30 s : en ère glaciaire, la population ne tenait que par eux.
+        donor = self._donors(group)
+        has, dn = donor >= 0, donor.clamp(min=0)
+        h3 = has[:, None, None]
+        pick = lambda own, pool: torch.where(has, own[dn], pool)
+        self.diet[idx] = (pick(self.diet, self.pool_gene[f, 0]) + torch.randn(k, device=d) * MUT_DIET).clamp(0, 1)
+        self.fur[idx] = (pick(self.fur, self.pool_gene[f, 1]) + torch.randn(k, device=d) * MUT_GENE).clamp(0, 1)
+        self.size[idx] = (pick(self.size, self.pool_gene[f, 2]) + torch.randn(k, device=d) * MUT_GENE).clamp(0.7, 1.3)
+        self.wing[idx] = torch.where(group == 2, 0.0, (pick(self.wing, self.pool_gene[f, 3]) + torch.randn(k, device=d) * MUT_GENE).clamp(0, 1))
         self._full_hp(idx)
-        self.color[idx] = self._clamp_color(self.pool_color[f] + torch.randn(k, 3, device=d) * MUT_COLOR,
+        self.color[idx] = self._clamp_color(torch.where(has[:, None], self.color[dn], self.pool_color[f]) + torch.randn(k, 3, device=d) * MUT_COLOR,
                                             self._cls_of(self.dino[idx], self.diet[idx]))
         self.gen[idx] = 0
         self.egg[idx] = 0
-        self.species[idx] = f + 1
+        self.species[idx] = pick(self.species, f + 1)
         self.owner[idx] = 0
-        self.W1[idx] = self.pool_W1[f] + torch.randn(k, N_IN, N_HID, device=d) * MUT_W
-        self.Wr[idx] = self.pool_Wr[f] + torch.randn(k, N_HID, N_HID, device=d) * MUT_W * 0.5
-        self.W2[idx] = self.pool_W2[f] + torch.randn(k, N_HID, N_OUT, device=d) * MUT_W
+        self.W1[idx] = torch.where(h3, self.W1[dn], self.pool_W1[f]) + torch.randn(k, N_IN, N_HID, device=d) * MUT_W
+        self.Wr[idx] = torch.where(h3, self.Wr[dn], self.pool_Wr[f]) + torch.randn(k, N_HID, N_HID, device=d) * MUT_W * 0.5
+        self.W2[idx] = torch.where(h3, self.W2[dn], self.pool_W2[f]) + torch.randn(k, N_HID, N_OUT, device=d) * MUT_W
+
+    def _donors(self, group):
+        """Pour chaque nouveau venu, un adulte sauvage (âge > IMMIG_ADULT) bien nourri de son groupe, au hasard ; -1 si aucun."""
+        grp = torch.where(self.dino, 2, (self.diet > 0.5).long())
+        ok = self.alive & (self.egg == 0) & (self.owner == 0) & (self.age > IMMIG_ADULT) & (self.energy > HUNGRY_E)
+        donor = torch.full_like(group, -1)
+        for g in range(3):
+            m, wgt = group == g, (ok & (grp == g)).float()
+            if bool(m.any()) and float(wgt.sum()) > 0:
+                donor[m] = torch.multinomial(wgt, int(m.sum()), replacement=True)
+        return donor
 
     def _spawn_children(self, idx, mother, father=None, sexual=None):
         """Naissance : avec deux parents, chaque poids du cerveau vient de l'un ou de l'autre ; puis mutations."""
