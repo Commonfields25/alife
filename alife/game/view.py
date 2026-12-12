@@ -647,16 +647,21 @@ class View:
         return j, float(dist[j]), dx, dy
 
     def _food_dir(self, x, y, reach=20):
-        """Vers la touffe d'herbe broutable la plus proche (fenêtre locale, pas tout le monde) : (dx, dy), ou None."""
+        """Vers le meilleur coin d'herbe proche (fenêtre locale, pas tout le monde) : (dx, dy), ou None.
+        Un coin = l'herbe moyenne sur 5x5 cellules : viser la touffe la plus proche (une demi-seconde de broutage) faisait
+        courir d'une touffe à l'autre, et le joueur qui suivait la flèche mangeait moins bien que le pilote automatique."""
         w, d = self.world, self.world.dev
         off = torch.arange(-reach, reach + 1, device=d)
         ys, xs = torch.meshgrid(off, off, indexing="ij")
         cells = ((int(y) + ys) % C.WH) * C.WW + (int(x) + xs) % C.WW
         dist = torch.hypot(xs.float(), ys.float())
-        ok = (w.food[cells] > 0.35) & (dist > 1.5) & (w.biome[cells] != LAC)
+        grass = torch.where(w.biome[cells] != LAC, (w.food[cells] - FOOD_FLOOR).clamp(min=0), torch.zeros_like(dist))
+        patch = torch.nn.functional.avg_pool2d(grass[None, None], 5, stride=1, padding=2, count_include_pad=False)[0, 0]
+        ok = (patch > 0.25) & (dist > 1.5)
         if not bool(ok.any()):
             return None
-        k = int(torch.where(ok, dist, torch.full_like(dist, float("inf"))).argmin())
+        # le plus riche, à distance égale : 0,1 d'herbe moyenne en plus vaut un détour de 10 cellules
+        k = int(torch.where(ok, patch - 0.01 * dist, torch.full_like(dist, -float("inf"))).argmax())
         return float(xs.flatten()[k]), float(ys.flatten()[k])
 
     def cues(self):

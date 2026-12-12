@@ -82,6 +82,15 @@ def quest_checks(server, pv, p, w, lid):
     w.energy[i] = 0.2 * thr                                     # affamée : la flèche vers l'herbe passe devant
     w.food[w._disc_cells(float(w.pos[i, 0]) + 6, float(w.pos[i, 1]), 2)] = 1.0
     assert v.cues()["arrow"][2] == (120, 255, 120), v.cues()
+    x0, y0 = float(w.pos[i, 0]), float(w.pos[i, 1])         # flèche vers le meilleur coin, pas vers la touffe isolée
+    saved, biome = w.food.clone(), w.biome.clone()
+    w.food[w._disc_cells(x0, y0, 22)] = 0.0
+    w.food[w._disc_cells(x0 - 3, y0, 0.5)] = 1.0
+    w.food[w._disc_cells(x0 + 10, y0, 3)] = 0.9
+    w.biome[w._disc_cells(x0, y0, 22)] = PRAIRIE
+    fx, fy = v._food_dir(x0, y0)
+    assert fx > 5 and abs(fy) < 4, (fx, fy)
+    w.food[:], w.biome[:] = saved, biome
     w.energy[i] = thr
     v.show_map = True
     v.image()                                                   # anneau au sol et point de la minicarte : sans erreur
