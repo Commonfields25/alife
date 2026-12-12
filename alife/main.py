@@ -54,7 +54,7 @@ def main():
                     help="survie libre (bac à sable) au lieu de la partie : la quête en 4 actes est le jeu par défaut")
     ap.add_argument("--partie", action="store_true", help=argparse.SUPPRESS)   # ancien nom : la partie est le défaut
     ap.add_argument("--map", help="carte de maps/ (nom, ex. archipel), chemin d'une PNG, ou random pour une genèse au hasard "
-                                  "(défaut : random ; continent avec --partie). Légende des couleurs : maps/LISEZMOI.md")
+                                  "(défaut : random ; continent en partie, le mode par défaut). Légende des couleurs : maps/LISEZMOI.md")
     ap.add_argument("--rapport",action="store_true", help="résume la télémétrie des parties (%s), puis quitte" % TELEMETRY_FILE)
     args = ap.parse_args()
     args.partie = not (args.libre or args.selftest or args.bench)   # quête en 4 actes, crises, télémétrie dans TELEMETRY_FILE

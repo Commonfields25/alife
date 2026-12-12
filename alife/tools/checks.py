@@ -40,6 +40,11 @@ def quest_checks(server, pv, p, w, lid):
     """Quête en 4 actes : balises tirées dans les bonnes bandes, chaque objectif vérifié sur l'état du monde, dans l'ordre."""
     v, prof = pv.view, pv.view.profile
     assert p.act == 0 and p.goal() is None and v.possess, (p.act, v.message)
+    i = v.follow                                                # en partie aussi, le pilote automatique promis par l'aide
+    w.controls[i] = [0.0, 0.0, 0]
+    v.goto, v.last_input = None, time.monotonic() - IDLE_SECONDS - 1
+    v.tick()
+    assert i not in w.controls and "PILOTE AUTOMATIQUE" in v.message, v.message
     (hx, hy), (wp, sd) = p.home, p.points
     band = lambda pt, lo, hi: lo <= float(w.torus_dist(torch.tensor(pt[0]), torch.tensor(pt[1]), hx, hy)) / C.WW <= hi
     assert band(wp, 0.30, 0.40) and band(sd, 0.45, 0.6), (p.home, p.points)    # carte au hasard : points calculés
@@ -169,6 +174,7 @@ def survie_checks(server, w):
     assert "survie libre" in rapport(TELEMETRY_FILE)
     # Rythme de l'énergie : dépenses et gains réduits ensemble (la densité d'équilibre ne bouge pas)
     w.energy[v.follow] = 80.0
+    w.food[w._disc_cells(float(w.pos[v.follow, 0]), float(w.pos[v.follow, 1]), 2)] = 0.0   # sans brouter : on mesure la dépense
     w.step()
     assert 0.0 < 80.0 - float(w.energy[v.follow]) < 1.0 or not bool(w.alive[v.follow])
     v.release()
@@ -250,8 +256,9 @@ def partie_checks(server, w):
         i = pv.view.follow
     others = [int(k) for k in ((w.owner == lid) & w.alive).nonzero().squeeze(1).tolist() if k != i]
     j, q = others[0], others[1]
-    rest = torch.tensor(others[2:], dtype=torch.long, device=w.dev)        # les autres membres au loin : seuls j et q proposés
-    w.pos[rest] = w._wrap(w.pos[rest] + torch.tensor([C.WW / 2, 0.0], device=w.dev))
+    crowd = w.torus_dist(w.pos[:, 0], w.pos[:, 1], w.pos[i, 0], w.pos[i, 1]) < MATE_RADIUS + 20
+    crowd[[i, j, q]] = False                                    # les autres membres et les sauvages voisins au loin : seuls j et q proposés
+    w.pos[crowd] = w._wrap(w.pos[crowd] + torch.tensor([C.WW / 2, 0.0], device=w.dev))
     for k in (j, q):                                            # partenaires compatibles : mêmes gènes que la créature incarnée
         for name in ("W1", "Wr", "W2", "diet", "size", "color", "dino"):
             getattr(w, name)[k] = getattr(w, name)[i]
@@ -469,15 +476,15 @@ def selftest(args, device):
     for view in (term.view, web.view):
         view.mana = 10 ** 6
     for text in ("MOVE 1 -1", "FOOD", "METEOR", "PREDATOR", "DINO", "RAIN", "DROUGHT", "FIRE", "PLAGUE", "FOLLOW", "SPONSOR",
-                 "POSSESS", "MOVE 1 0", "POSSESS", "MAP", "MAP", "ZOOM 0.5", "ZOOM 2", "PAN 3 -2", "NAME Noé <b>", "TIMELAPSE", "TIMELAPSE"):
+                 "POSSESS", "MOVE 1 0", "POSSESS", "MAP", "MAP", "ZOOM 0.5", "ZOOM 2", "PAN 3 -2", "NAME Zoé <b>", "TIMELAPSE", "TIMELAPSE"):
         server._command(term, text)
         assert term.view.message, text
-    assert term.view.name == "Noé b", term.view.name
+    assert term.view.name == "Zoé b", term.view.name
     server._command(web, "AT 40.5 30.25 FIRE")
     server._command(web, "FOLLOWAT 40 30")
     # SPONSOR et POSSESS ont marqué la lignée de « Joueur 1 » ; le pseudo a changé depuis, et la lignée suit le pseudo
     assert web.view.follow >= 0 and web.view.brain() and int((w.alive & (w.owner == server.profile("Joueur 1").lid)).sum()) >= 1
-    assert term.view.lid == server.profile("Noé b").lid != server.profile("Joueur 1").lid
+    assert term.view.lid == server.profile("Zoé b").lid != server.profile("Joueur 1").lid
     # Personnage : récolte sur une carcasse, camp, stock, fabrication, repas
     server._command(web, "POSSESS")
     i, p = web.view.follow, web.view.profile
@@ -779,6 +786,9 @@ def gore_checks(w, v):
     cell = lambda j: int(w._cell(w.pos[j:j + 1]))
     assert int(w.gore_kind[cell(a)]) == DEATH_HUNGER and int(w.death_cause[a]) == DEATH_HUNGER and int(w.gore_kind[cell(b)]) == DEATH_FIRE
     assert int(w.gore_kind[cell(prey)]) == DEATH_PRED and abs(float(w.gore_dir[cell(prey)])) < 0.3, float(w.gore_dir[cell(prey)])
+    keep = torch.zeros(w.gore_kind.numel(), dtype=torch.bool, device=w.dev)
+    keep[[cell(j) for j in (a, b, c, prey)]] = True
+    w.gore_kind[~keep] = 0                                      # les autres morts du pas, parfois voisines, effacées
     # Rendu : 4 pixels par unité, sur une image vierge, 30 pas plus tard (les projections ont eu le temps de partir)
     w.gore_t[w.gore_kind > 0] -= 30
     sx = 4.0
@@ -924,7 +934,7 @@ def gore_checks(w, v):
 def map_checks(args, device):
     """Cartes : lecteur PNG, toutes les cartes de maps/, repères et climat du continent, réglages .json bornés."""
     try:                                                        # défiltrage PNG (Sub, Up, Average, Paeth) : comparé à Pillow
-        from PIL import Image                                   # s'il est installé (absent sur hermes : on saute)
+        from PIL import Image                                   # s'il est installé (absent du serveur de jeu : on saute)
         img = (np.arange(40 * 30 * 3).reshape(30, 40, 3) * 7 % 251).astype(np.uint8)
         img[::3] = np.random.default_rng(1).integers(0, 255, (10, 40, 3))
         Image.fromarray(img).save("filtres.png")
@@ -957,15 +967,25 @@ def map_checks(args, device):
     # Troupeau adopté : complet (les plus proches, quitte à rallier des isolés), centré sur la zone de départ
     free = w.alive & (w.egg == 0) & (w.cls() == 0) & (w.owner == 0) & (w.energy > 30)
     zone = max(START_RADIUS * C.WW / MAP_SIZE[0], 40.0)
-    in_zone = free & (torch.cdist(w.pos, w.starts).min(1).values < zone)
+    wrap = torch.tensor([C.WW, C.WH], device=device)
+    to_start = lambda p: (lambda d: torch.minimum(d, wrap - d).norm(dim=-1).min(1).values)((p[:, None] - w.starts[None]).abs())   # monde torique
+    in_zone = free & (to_start(w.pos) < zone)
     if bool(in_zone.any()):
         assert w.adopt_herd(99, 10) == min(10, int(free.sum()))
         herd = (w.owner == 99).nonzero().squeeze(1)
-        assert float(torch.cdist(w.pos[herd], w.starts).min(1).values.min()) < zone + 1
+        assert float(to_start(w.pos[herd]).min()) < zone + 1
     tundra = int(counts[TOUNDRA])
     w.scenario = 2                                              # ère glaciaire : la toundra gagne sur la même géographie
     w.reset()
     assert int((w.biome == TOUNDRA).sum()) > 1.5 * tundra and torch.equal(w.biome == LAC, w.map == LAC)
+    idx = torch.arange(200, device=w.dev)                     # immigrants : sur la terre ferme, jamais dans la mer du continent
+    w._spawn_founders(idx, torch.zeros(200, dtype=torch.long, device=w.dev))
+    assert not bool((w.biome[w._cell(w.pos[idx])] == LAC).any()), "immigrant né dans l'eau"
+    j, k = 300, torch.tensor([301], device=w.dev)              # immigrant : copie d'un adulte sauvage bien nourri, pas un hasard
+    w.age[:], w.diet[j], w.dino[j], w.egg[j], w.owner[j] = 0, 0.1, False, 0, 0
+    w.alive[j], w.age[j], w.energy[j], w.species[j] = True, IMMIG_ADULT + 1, 80.0, 4242
+    w._spawn_founders(k, torch.zeros(1, dtype=torch.long, device=w.dev))
+    assert int(w.species[301]) == 4242 and float((w.W1[301] - w.W1[j]).abs().mean()) < 0.2, "immigrant sans parent sauvage"
     w.save("carte_test.pt")                                     # la sauvegarde garde sa carte : départs et réglages suivent
     w.set_map(RANDOM)
     w.reset()
