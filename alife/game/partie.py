@@ -211,7 +211,9 @@ class Partie:
         self.crisis = None
         self._state()
         score = self.n + CRISIS_SCORE * self.won
-        self.result = dict(issue=issue, score=score, n=self.n, won=self.won, total=self.total)
+        self.result = dict(issue=issue, score=score, n=self.n, won=self.won, total=self.total,
+                           act=self.act, time=clock(w.step_count - self.start_step),
+                           traits=self.traits_text().strip(" ·"))
         self.flush()
         self.log("partie_fin", issue=issue, score=score, membres=self.n, crises="%d/%d" % (self.won, self.total),
                  duree_pas=w.step_count - self.start_step)
@@ -404,8 +406,16 @@ class Partie:
             why = {"terminee": "Odyssée accomplie, ta lignée a trouvé sa terre", "extinction": "Ta lignée s'est éteinte",
                    "relancee": "Partie relancée"}[r["issue"]]
             text = "%s : %d membres, crises surmontées %d/%d. K pour rejouer." % (why, r["n"], r["won"], r["total"])
+            # Écran de fin du client web : le bilan de la partie, et Rejouer (K)
+            lines = ["Score %d : %d membres + %d par crise surmontée" % (r["score"], r["n"], CRISIS_SCORE),
+                     "Actes accomplis : %d/4%s" % (r["act"] or 0, " (arrêtée pendant « %s »)" % ACTS[r["act"]][0]
+                                                    if r["act"] is not None and r["act"] < len(ACTS) else ""),
+                     "Crises surmontées : %d/%d" % (r["won"], r["total"]), "Durée : %s" % r["time"]]
+            if r["traits"]:
+                lines.append("Évolution de ta lignée : " + r["traits"])
             return dict(title="PARTIE TERMINÉE · score %d" % r["score"], text=text, frac=1.0, n=r["n"], score=r["score"],
-                        alert=dict(kind="fin", text="FIN · score %d · %s" % (r["score"], text), frac=1.0))
+                        alert=dict(kind="fin", text="FIN · score %d · %s" % (r["score"], text), frac=1.0),
+                        end=dict(won=r["issue"] == "terminee", title=why, lines=lines))
         step = w.step_count
         k = self.act
         quest = "Prise en main" if k is None else "Acte %d/4 · %s" % (k + 1, ACTS[k][0])

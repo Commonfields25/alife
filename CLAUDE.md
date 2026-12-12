@@ -9,8 +9,8 @@ répondre, commenter le code et écrire l'interface en français.
 ```bash
 python alife_server.py --size small --selftest   # auto-test complet (~1 min sur CPU) : à lancer avant toute livraison
 python alife_server.py --bench                   # ms par pas et temps de rendu pour les trois tailles de monde
-python alife_server.py --size large --port 8766  # serveur de jeu ; client web sur http://localhost:8766/
-python alife_server.py --partie ...              # prototype : parties de 10 min en ère glaciaire, télémétrie
+python alife_server.py --size large --port 8766  # serveur de jeu (partie : quête en 4 actes, ère glaciaire, télémétrie) ; http://localhost:8766/
+python alife_server.py --libre ...               # survie libre (bac à sable) au lieu de la partie
 python alife_server.py --rapport                 # résumé de la télémétrie des parties (alife_telemetry.csv)
 node --check web/app.js                          # vérification de syntaxe du client web
 python -m pyflakes alife                         # noms indéfinis (ignorer les avertissements dus aux imports en étoile)
@@ -28,7 +28,7 @@ alife/config.py        toutes les constantes et réglages d'équilibre
 alife/art.py           pixel art (grilles de chiffres) et banques de sprites sur le GPU
 alife/sim/world.py     la simulation : tout l'état est en tenseurs, un pas = opérations vectorisées
 alife/game/profile.py  ce qu'un joueur garde : sac, camp, objets, étape du guide, numéro de lignée
-alife/game/partie.py   prototype --partie : quête en 4 actes et directeur de crises
+alife/game/partie.py   la partie (mode par défaut) : quête en 4 actes, directeur de crises, bilan de fin
 alife/game/telemetry.py  événements des parties (CSV) et leur rapport (--rapport)
 alife/game/view.py     une vue par joueur : caméra, incarnation, fabrication, guide, mort, rendu de l'image
 alife/net/server.py    WebSocket, fichiers du client web, boucle principale

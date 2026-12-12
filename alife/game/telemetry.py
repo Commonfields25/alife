@@ -98,7 +98,7 @@ POWERS = ("FOOD", "RAIN", "PREDATOR", "DROUGHT", "FIRE", "DINO", "PLAGUE", "METE
 def rapport(path):
     """Résumé lisible des parties : ce qu'il faut rapporter après une séance de test."""
     if not os.path.exists(path):
-        return "Aucune télémétrie (%s) : lance le serveur avec --partie et joue une partie." % path
+        return "Aucune télémétrie (%s) : joue une partie (mode par défaut du serveur)." % path
     rows = sessions(path)
     if not rows:
         return "Aucune partie dans %s." % path
