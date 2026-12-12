@@ -37,6 +37,7 @@ BITE, FOOD_ENERGY = 0.25, 4.0        # nourriture mangée / pas, énergie par un
 ENERGY_PACE = 0.25         # 0,5 -> 0,25 : une vie incarnée doit durer des minutes (à 50 d'énergie, ~22 s de course sans manger)
 FOOD_FLOOR = 0.05                   # racines non broutables : l'herbe peut toujours repousser
 GROW_BASE, GROW_SPREAD = 0.0007, 0.0035
+IMMIG_ADULT = 900                    # immigrants : copies d'adultes sauvages de plus de 30 s (World._donors)
 START_FRAC = 0.2                     # population de départ, en part de la capacité
 # Morsure de mammifère carnivore : probabilité par pas (comme avant une mise à mort), mais elle ne retire que BITE_CARN PV.
 # Un lapin moyen (taille 1, 100 PV) meurt à la 2e morsure : délai moyen 2/p au lieu de 1/p, d'où p 0,15 -> 0,28
