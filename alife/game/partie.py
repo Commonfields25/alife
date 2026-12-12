@@ -344,7 +344,7 @@ class Partie:
         """Bilan de la lignée depuis le précédent : membres, naissances, morts, et la phase (répit ou crise)."""
         deaths = max(0, self.last_n + self.births - self.n)
         phase = "crise" if self.crisis is not None and self.crisis["phase"] == "active" else "repit"
-        self.log("etat", membres=self.n, naissances=self.births, morts=deaths, phase=phase)
+        self.log("etat", membres=self.n, naissances=self.births, morts=deaths, phase=phase, **getattr(self.view.world, "perf", {}))
         self.births, self.last_n = 0, self.n
         self.next_state = self.view.world.step_count + 300
 

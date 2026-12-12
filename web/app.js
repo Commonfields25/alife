@@ -36,7 +36,7 @@ $('help').textContent = `J affiche ou masque les panneaux (espèces, populations
 Tu arrives incarné dans un membre de ta lignée (8 lapins). Gros boutons en bas : Incarner/Dieu, S'accoupler, Cri, Manne, Pluie (en dieu).
 Souris : clic au sol = y aller (l'herbe se broute toute seule) · clic sur une créature compatible = s'accoupler à l'arrivée,
   sur une autre = la poursuivre (l'infobulle dit ce que fera le clic) · clic droit = annuler, rien d'autre · Tab = membre suivant
-  glisser = regarder autour (la vue revient sur ta créature au relâcher) · molette = zoom · X masque le guide.
+  clic gauche maintenu = elle suit la souris · glisser au clic droit = regarder autour (la vue revient au relâcher) · molette = zoom · X masque le guide.
 Arrivée, sans clic ni touche pendant 2 s, ta créature se débrouille seule (elle broute et fuit) : inutile de la nourrir à la main ; un clic te rend la main.
 À ta mort, tu continues aussitôt dans le membre de ta lignée le plus proche. Récolter est toujours là ; la fabrication apparaît au camp.
 
@@ -153,7 +153,7 @@ function hud() {
       `   <span class="${lowW ? 'low' : ''}">eau ${bar(v.water, 100)} ${v.water} %</span>` +
       `   <span class="${v.hp < 0.3 * v.hp_max ? 'low' : ''}">PV ${bar(v.hp, v.hp_max)} ${v.hp}</span>` +
       `${v.z ? '   en vol, altitude ' + v.z + ' %' : ''}   sac ${used}/${c.cap}`;
-    l2 = [key('clic', 'aller / rejoindre'), key('clic droit', 'annuler'), key('glisser', 'regarder autour'), key('molette', 'zoom'),
+    l2 = [key('clic', 'aller / rejoindre'), key('clic maintenu', 'marcher vers la souris'), key('clic droit', 'annuler · glisser : regarder'), key('molette', 'zoom'),
           ...(hdr.choosing ? [key('1 2 3', 'choisir')] : []), key('Tab', 'membre suivant'), key('J', 'panneaux'), key('?', 'aide')].join('  ');
   } else {
     l1 = `<b>DIEU</b> ${name ? 'suit ' + name : ''}   ${esc(hdr.msg)}   mana ${bar(hdr.mana, 100)} ${hdr.mana}   ${pop}   ${esc(t.when)}`;
@@ -198,6 +198,12 @@ function phud() {
     `<button data-a="${c}" class="${cls}" ${off ? 'disabled' : ''}><kbd>${k}</kbd>${label}${extra}</button>`;
   // Survie libre : 5 gros boutons, toujours les mêmes ; Récolter dès qu'on est incarné, la fabrication quand on est au camp
   const ch = hdr.char, food = POWERS.find(x => x[0] === 'FOOD'), rain = POWERS.find(x => x[0] === 'RAIN'), big = !p;
+  // Le corps : Récolter, Camp, Manger, Soigner, et la fabrication au camp (en partie aussi : l'acte 1 les demande)
+  const body = hdr.possess && ch ? btn('GATHER', 'E', 'Récolter', hdr.hint ? `<small>${esc(hdr.hint)}</small>` : '') +
+                           (ch.camp ? btn('STASH', 'G', 'Déposer') + btn('EAT', 'H', 'Manger') + btn('HEAL', 'Y', '✚ Soigner')
+                                    : btn('STASH', 'G', '⛺ Construire le camp')) +
+                           (ch.near ? ch.items.map((it, k) => it[3] ? btn('CRAFT ' + it[0], 5 + k, esc(it[1])) : '').join('') : '') : '';
+  const help = btn('HELP', '?', 'Aide');
   const bar = big
     ? btn('POSSESS', 'I', hdr.possess ? '✦ Dieu' : '🐇 Incarner', '', 'big') +
       btn('MATE', 'U', hdr.choosing ? 'Clique un partenaire' : '♥ S\'accoupler', '', 'big' + (hdr.choosing ? ' on' : ''), !hdr.possess) +
@@ -205,24 +211,21 @@ function phud() {
       btn('FOOD', 'F', `<span class="ico">${food[4]}</span>Manne`, `<small>${food[3]} mana</small>`, 'big' + (armed === 'FOOD' ? ' on' : ''), hdr.mana < food[3]) +
       btn('RAIN', '1', `<span class="ico">${rain[4]}</span>Pluie`, `<small>${rain[3]} mana · en dieu</small>`, 'big' + (armed === 'RAIN' ? ' on' : ''), hdr.possess || hdr.mana < rain[3]) +
       (hdr.possess && ch && ch.vit && ch.vit.wing ? btn('FLY', 'A', ch.vit.z ? '🪶 Atterrir' : '🪶 Décoller') : '') +
-      (hdr.possess && ch ? btn('GATHER', 'E', 'Récolter', hdr.hint ? `<small>${esc(hdr.hint)}</small>` : '') +
-                           (ch.camp ? btn('STASH', 'G', 'Déposer') + btn('EAT', 'H', 'Manger') + btn('HEAL', 'Y', '✚ Soigner')
-                                    : btn('STASH', 'G', '⛺ Construire le camp')) +
-                           (ch.near ? ch.items.map((it, k) => it[3] ? btn('CRAFT ' + it[0], 5 + k, esc(it[1])) : '').join('') : '') : '') +
-      (hdr.mating ? btn('UNFOLLOW', 'Échap', 'Annuler') : '')
+      body + (hdr.mating ? btn('UNFOLLOW', 'Échap', 'Annuler') : '') + help
     : hdr.possess
     ? btn('POSSESS', 'I', '✦ Mode Dieu') + btn('MATE', 'U', hdr.choosing ? 'Clique un partenaire' : '♥ S\'accoupler', '', hdr.choosing ? 'on' : '') +
       (hdr.mating ? btn('UNFOLLOW', 'Échap', 'Annuler') : '') + btn('CRY', 'Espace', '📣 Cri d\'alerte') +
       (hdr.char && hdr.char.vit && hdr.char.vit.wing ? btn('FLY', 'A', hdr.char.vit.z ? '🪶 Atterrir' : '🪶 Décoller') : '') +
-      (p ? '' : btn('GATHER', 'E', 'Récolter') + btn('STASH', 'G', 'Camp') + btn('EAT', 'H', 'Manger') + btn('HEAL', 'Y', '✚ Soigner'))
+      body + help
     : btn('POSSESS', 'I', '🐇 Créature') + POWERS.filter(x => !p || PARTIE_POWERS.includes(x[0])).map(([c, k, l, cost, icon]) =>
         btn(c, k, `<span class="ico">${icon}</span>${l}`, `<small>${cost} mana</small>`, armed === c ? 'on' : '', hdr.mana < cost)).join('') +
-      `<div class="mana" title="Mana ${hdr.mana}"><i style="width:${hdr.mana}%"></i></div>`;
+      help + `<div class="mana" title="Mana ${hdr.mana}"><i style="width:${hdr.mana}%"></i></div>`;
   if (bar !== lastBar) { $('ph-bar').innerHTML = bar; lastBar = bar; }
 }
 $('ph-bar').onclick = ev => {
   const b = ev.target.closest('button');
   if (!b || b.disabled) return;
+  if (b.dataset.a === 'HELP') { const h = $('help'); h.style.display = h.style.display === 'block' ? 'none' : 'block'; return; }
   if (RADIUS[b.dataset.a] !== undefined && !isChar()) arm(b.dataset.a);   // dieu : on vise, puis clic ; incarné : à ses pieds
   else send(b.dataset.a);
 };
@@ -383,17 +386,25 @@ function world(ev) {
   return [(hdr.cam[0] + (px - hdr.w / 2) / sx).toFixed(2), (hdr.cam[1] + (py - hdr.h / 2) / sx).toFixed(2)];
 }
 cv.oncontextmenu = ev => ev.preventDefault();
-cv.onmousedown = ev => { if (ev.button === 0 || ev.button === 2) drag = {x: ev.clientX, y: ev.clientY, moved: false, button: ev.button}; };
+cv.onmousedown = ev => {
+  if (ev.button !== 0 && ev.button !== 2) return;
+  drag = {x: ev.clientX, y: ev.clientY, moved: false, button: ev.button, t: performance.now()};
+  if (ev.button === 0 && isChar()) drag.timer = setInterval(() => {      // incarné, bouton gauche maintenu : elle suit la souris
+    if (drag && mouse && hdr && performance.now() - drag.t > 200) { drag.walk = true; send('WALK ' + world(mouse).join(' ')); }
+  }, 150);
+};
 function hover() { if (hdr && mouse && !drag && performance.now() - lastHover > 120) { lastHover = performance.now(); send('HOVER ' + world(mouse).join(' ')); } }
 cv.onmousemove = ev => {
   mouse = ev; aim(); hover();
-  if (!drag || !hdr) return;
+  if (!drag || !hdr || drag.timer) return;                        // marche à la souris : la vue reste sur la créature
   const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y; if (!drag.moved && Math.hypot(dx, dy) < 5) return;
   const k = hdr.vw / cv.getBoundingClientRect().width; send(`PAN ${(-dx * k).toFixed(2)} ${(-dy * k).toFixed(2)}`);
   Object.assign(drag, {x: ev.clientX, y: ev.clientY, moved: true});
 };
 cv.onmouseup = ev => {
   const d = drag; drag = null;
+  if (d && d.timer) clearInterval(d.timer);
+  if (d && d.walk) return;
   if (d && d.moved && isChar()) send('RECENTER');
   if (!d || d.moved || !hdr) return;
   const at = world(ev).join(' ');
@@ -403,7 +414,7 @@ cv.onmouseup = ev => {
   else if (armed) { send(`${armed} ${at}`); arm(null); }
   else send('CLICK ' + at);
 };
-cv.onmouseleave = () => { if (drag && drag.moved && isChar()) send('RECENTER'); drag = null; mouse = null; send('HOVER nan nan'); $('tip').style.display = 'none'; aim(); };
+cv.onmouseleave = () => { if (drag && drag.timer) clearInterval(drag.timer); if (drag && drag.moved && isChar()) send('RECENTER'); drag = null; mouse = null; send('HOVER nan nan'); $('tip').style.display = 'none'; aim(); };
 cv.onwheel = ev => { ev.preventDefault(); if (hdr) send(`ZOOM ${ev.deltaY > 0 ? 1.15 : 0.87} ${world(ev).join(' ')}`); };
 
 // ── Clavier

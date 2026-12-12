@@ -366,6 +366,14 @@ class View:
             return ""
         if cmd == "CRY":
             return self._cry()
+        if cmd == "WALK" and len(args) == 2 and self.possess and self.follow >= 0:   # web : bouton gauche maintenu
+            try:
+                x, y = float(args[0]), float(args[1])
+            except ValueError:
+                return ""
+            if math.isfinite(x) and math.isfinite(y):
+                self.goto, self.cam_off = dict(x=x % C.WW, y=y % C.WH), [0.0, 0.0]   # vers la souris, vue recentrée
+            return ""
         if cmd == "CLICK" and len(args) == 2:                       # clic gauche sur la carte (client web)
             try:
                 x, y = float(args[0]), float(args[1])

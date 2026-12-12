@@ -45,6 +45,12 @@ def quest_checks(server, pv, p, w, lid):
     v.goto, v.last_input = None, time.monotonic() - IDLE_SECONDS - 1
     v.tick()
     assert i not in w.controls and "PILOTE AUTOMATIQUE" in v.message, v.message
+    v.cam_off = [3.0, 0.0]                                      # clic gauche maintenu : elle marche vers la souris, vue recentrée
+    server._command(pv, "WALK %.1f %.1f" % (float(w.pos[i, 0]) + 9, float(w.pos[i, 1])))
+    assert v.goto is not None and v.cam_off == [0.0, 0.0], (v.goto, v.cam_off)
+    v.goto = None
+    server._command(pv, "WALK nan 3")                           # entrée invalide : ignorée
+    assert v.goto is None
     (hx, hy), (wp, sd) = p.home, p.points
     band = lambda pt, lo, hi: lo <= float(w.torus_dist(torch.tensor(pt[0]), torch.tensor(pt[1]), hx, hy)) / C.WW <= hi
     assert band(wp, 0.30, 0.40) and band(sd, 0.45, 0.6), (p.home, p.points)    # carte au hasard : points calculés
